@@ -1,0 +1,136 @@
+# FUTT – Free Universal Training Timer
+
+Photocell timing for training – built for alpine skiing, usable for any course where athletes start one after another and never overtake – with BLE tags to identify the athletes. Not meant for competitions. Units talk over LoRa (868 MHz); the finish unit drives an external results display over a serial link.
+
+- **MASTER** (finish) – times the run, matches finishes to racers, keeps results and personal bests, talks to the display.
+- **START** – reports each departure with the tag of the racer who left. Needed for standard timing; optional in paraslalom and not used in speed mode.
+- **SPLIT** (optional) – reports intermediate times; its tag readings also check who is who.
+
+One firmware runs on all units; the role is chosen at power-on.
+
+Besides standard timing the master has a **paraslalom** mode and a **speed** mode:
+
+- **Paraslalom** – two lanes finishing on the master, one shared start. The start comes from START or the master's PRG button. Without a start the winner and the margin are still shown, only the winner's time is replaced by `WIN`.
+- **Speed** – two photocells on the master a known distance apart. Only the master is needed.
+
+## Hardware
+
+- Heltec WiFi LoRa 32 V3 (ESP32-S3 + SX1262) per unit.
+- Photocells on GPIO 2, 3, 4, 5, 6, 7, 38 or 39 (falling edge, internal pull-up). The PRG button works as a test photocell on START/SPLIT.
+- iBeacon tags with company ID `0xFFFF` (one per racer). The tag's minor number is the racer number shown on the display.
+- MASTER only: external display on UART1, TX GPIO42 / RX GPIO41, 115200 baud.
+- Results display (optional): Adafruit Matrix Portal S3 with a 64x32 HUB75 LED panel, running `firmware/FUTTDisplay` – see [docs/display-unit.md](docs/display-unit.md). It stores every result, uploads to Google Sheets and has a web page for all master settings. Any other device that speaks [docs/display-api.md](docs/display-api.md) works too.
+
+### Choosing the role
+
+| Role | How |
+|---|---|
+| MASTER | The unit whose MAC equals `kMasterMacStr` in `firmware/FUTT/hw_config.h`. Every unit prints its MAC as `My ID:` at boot. |
+| SPLIT | Any other unit with **GPIO47 connected to GND**. |
+| START | Any other unit (GPIO47 open). |
+
+## Building
+
+### Arduino IDE
+
+1. Board package **esp32** by Espressif (3.x), board *Heltec WiFi LoRa 32(V3)*.
+2. Libraries: **RadioLib** (7.x), **ESP8266 and ESP32 OLED driver for SSD1306 displays** (ThingPulse, 4.x), **NimBLE-Arduino** (2.x), **WiFiManager** (tzapu, 2.x).
+3. Set `kMasterMacStr` in `hw_config.h` to your finish unit's ID.
+4. Open `firmware/FUTT/FUTT.ino` and upload to every unit.
+
+### PlatformIO
+
+```
+pio run -t upload
+pio device monitor
+```
+See `platformio.ini` for the library versions.
+
+**All units must run the same firmware.** Units with different protocol versions ignore each other and log `frame ignored - different protocol version`.
+
+## Checking without hardware
+
+```
+tools/check.sh
+```
+builds and runs, with an old (gnu++11) and a current (gnu++2b) C++ standard:
+
+- `test/` – unit tests of the hardware-independent logic: frame format, sequence numbers, settings, queue, identification rules, paraslalom and speed.
+- `test/` also covers the display's result-line parser and split pairing.
+- `tools/hostsim/` – the **complete firmware** compiled against stand-ins for the Arduino and ESP32 libraries, running scenarios end to end: a master receiving starts, splits and finishes and talking to the display; START and SPLIT syncing, identifying tags, retrying and taking settings from the master; saving settings. The BLE signal tester is compiled there too, and the display firmware runs its own scenario (settings sync, results, Sheets upload, web page).
+
+Only `g++` and `make` are needed. This checks logic and compilation, not the real radio, BLE or timing on the board.
+
+## Repository layout
+
+```
+firmware/FUTT/             the timer firmware (one sketch, all roles)
+  FUTT.ino                 sketch entry
+  hw_config.h              master ID, pins, radio parameters
+  src/                     all modules (compiled, but no IDE tabs)
+firmware/FUTTDisplay/      results display (Matrix Portal S3 + HUB75 panel)
+  FUTTDisplay.ino          sketch entry
+  display_config.h         pins, network names, default password
+  src/                     all modules
+firmware/BleSignalTester/  stand-alone tool showing live tag RSSI
+docs/display-api.md        serial protocol to the display, all settings
+docs/display-unit.md       display: wiring, building, web page, results, Sheets
+TODO.md                    planned changes
+docs/lora-protocol.md      radio frames, reliability, time and settings sync
+test/                      unit tests
+tools/hostsim/             host build and end-to-end scenarios
+tools/sheets/Code.gs       Google Apps Script receiving results from the display
+tools/check.sh             runs all of the above
+```
+
+### Timer firmware modules
+
+| Module | Purpose |
+|---|---|
+| `app` | Boot sequence, main loop, routing of received frames and triggers |
+| `board`, `hw_config` | Board bring-up; fixed pins and radio parameters |
+| `io` | Photocell and button interrupts, role detection |
+| `radio_link`, `protocol`, `seq_tracker`, `crc32` | Frames, ACKs and the reliable send queue |
+| `time_sync` | Shared race clock |
+| `peers` | Other units: online state, sequence tracking, firmware and config state |
+| `settings`, `settings_table`, `persist`, `config_sync` | Settings registry, flash storage, sync to START/SPLIT |
+| `ble_scan` | BLE tag scan and RSSI smoothing |
+| `start_station` | START/SPLIT: trigger → identified crossing |
+| `finish_station`, `identity`, `race_data` | MASTER: queue, matching, results, personal bests |
+| `special_modes`, `para_engine`, `speed_engine` | Paraslalom and speed |
+| `display_link` | Serial protocol to the display |
+| `oled`, `logging`, `superdebug`, `ota` | Board OLED, logging, cross-unit debug buffer, WiFi update |
+
+`identity`, `race_data`, `para_engine`, `speed_engine`, `settings`, `protocol` and `seq_tracker` have no hardware dependencies and are unit tested.
+
+### Display firmware modules
+
+| Module | Purpose |
+|---|---|
+| `master_link` | Serial link to the master: paced sending, settings sync, status and results in |
+| `master_settings` | The master's settings as kept by the display (names, groups, choices, saved values) |
+| `evt_parse`, `split_pairer` | Classifying result lines; attaching the split to its finish |
+| `results` | Result file, CSV, Google Sheets upload |
+| `panel` | LED panel drawing |
+| `web_ui`, `net` | Web page; WiFi, NTP and OTA |
+| `local_settings`, `logbuf` | Display settings; log buffer |
+
+## Testing on the slope
+
+Things the host checks cannot cover, worth confirming with real units:
+
+1. **Times against a known reference** (a hand-held stopwatch over many runs, or another timer). Time sync compensates for the LoRa airtime of the sync frame (~0.12 s); a systematic offset would show up here.
+2. **Sync after power-on.** The master sends a time sync 3 s after boot and whenever a client asks; a client asks until it is synced.
+3. **Settings reach START/SPLIT** (e.g. `CONFMARGIN`, `STARTRSSIMIN`, `IDENTWAIT`, `TXPOWER`). The OLED shows `cfg OK` / `cfg PENDING`; `GET,<seq>,PEERS` shows it per unit together with role and firmware.
+4. **Settings survive a restart** on every unit. `SET,<seq>,FACTORYRESET,1` restores defaults.
+5. **Several racers close together**: crossings on START/SPLIT are queued and sent in trigger order, also while one waits for `IDENTWAIT`.
+6. **Identification**: `*` on unconfirmed results, and the consensus label (`CONSENSUSLABEL`) when START's tag is contradicted by the split and finish.
+7. **Paraslalom and speed** with real photocells.
+
+## Tools
+
+`firmware/BleSignalTester` is a separate sketch for a spare board: it shows each tag's live and smoothed RSSI, with min/max (reset with PRG), on the OLED and USB serial. Use it to test tag range, antenna orientation and shielding.
+
+## License
+
+MIT – see [LICENSE](LICENSE). The libraries the firmware uses (RadioLib, ThingPulse SSD1306, WiFiManager, ESP32 HUB75 MatrixPanel DMA: MIT; Adafruit GFX: BSD; NimBLE-Arduino: Apache 2.0; ESP32 Arduino core: LGPL 2.1/Apache 2.0) are installed separately and keep their own licenses.

@@ -1,0 +1,11 @@
+# PlatformIO
+.pio/
+.vscode/
+
+# Host test and simulation builds
+test/build/
+tools/hostsim/build/
+
+# Editors and OS
+*.swp
+.DS_Store

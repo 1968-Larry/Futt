@@ -1,0 +1,303 @@
+#include "app.h"
+
+#include <Arduino.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "ble_scan.h"
+#include "board.h"
+#include "config_sync.h"
+#include "device.h"
+#include "display_link.h"
+#include "finish_station.h"
+#include "../hw_config.h"
+#include "io.h"
+#include "logging.h"
+#include "oled.h"
+#include "peers.h"
+#include "persist.h"
+#include "radio_link.h"
+#include "settings.h"
+#include "settings_table.h"
+#include "special_modes.h"
+#include "start_station.h"
+#include "superdebug.h"
+#include "text_format.h"
+#include "time_sync.h"
+#include "version.h"
+
+DeviceInfo gDevice;
+
+static bool gRestartRequested = false;
+static uint32_t gLastHeapLogMs = 0;
+
+void appRequestRestartAfterAck() {
+  gRestartRequested = true;
+}
+
+bool appTakeRestartRequest() {
+  bool requested = gRestartRequested;
+  gRestartRequested = false;
+  return requested;
+}
+
+static void onSettingChanged(const SettingDef& def) {
+  uint32_t now = millis();
+  if (!(def.flags & kSettingNoPersist)) persistMarkDirty(now);
+  if (isMaster() && (def.flags & kSettingSync)) configSyncOnLocalChange(now);
+}
+
+// ---------- Received frames ----------
+
+static void logRx(const DecodedFrame& frame, const RxMeta& meta, const char* what) {
+  char mac[13];
+  macToStr(frame.header.src, mac);
+  logMsg(LogCat::Radio, "RX %s from %s rssi=%.1f dBm snr=%.1f dB", what, mac, (double)meta.rssi,
+         (double)meta.snr);
+}
+
+static void onCrossingFrame(const DecodedFrame& frame, PeerInfo* peer) {
+  CrossingBody body;
+  memcpy(&body, frame.body, sizeof(body));
+  bool isNew = seqIsNew(peersCheckSeq(peer, frame.header.seq));
+
+  char mac[13];
+  macToStr(frame.header.src, mac);
+  Role from = body.role == (uint8_t)Role::Split ? Role::Split : Role::Start;
+  char tag[24];
+  if (body.flags & kCrossHasBeacon) {
+    formatTagId(body.major, body.minor, tag, sizeof(tag));
+  } else {
+    snprintf(tag, sizeof(tag), "no tag");
+  }
+  char margin[8];
+  if (body.margin == kNoMargin) {
+    snprintf(margin, sizeof(margin), "-");
+  } else {
+    snprintf(margin, sizeof(margin), "%d", body.margin);
+  }
+  logMsg(LogCat::Crossing,
+         "Received from %s (%s) GPIO%u: synced time %lu, %s rssi=%d margin=%s candidates=%u%s "
+         "seq=%u",
+         mac, roleName(from), body.lane, (unsigned long)body.syncedTime, tag, body.rssi, margin,
+         body.candidates, (body.flags & kCrossUncertain) ? " UNCERTAIN" : "", frame.header.seq);
+
+  if (!isNew) {
+    logMsg(LogCat::Crossing, "Retransmission of an already handled crossing - ACK only");
+  } else if (cfg.timingMode == TimingMode::Paraslalom) {
+    if (from == Role::Start) {
+      specialOnStart(body.syncedTime, "START over LoRa");
+    } else {
+      logMsg(LogCat::Crossing, "Split ignored in PARASLALOM mode");
+    }
+  } else if (cfg.timingMode == TimingMode::Standard) {
+    if (from == Role::Split) {
+      finishOnSplitCrossing(body);
+    } else {
+      finishOnStartCrossing(body);
+    }
+  } else {
+    logMsg(LogCat::Crossing, "Ignored in %s mode", timingModeName(cfg.timingMode));
+  }
+  // Always acknowledge, also a repeat, or the sender keeps retrying.
+  radioSendAck(frame.header.src, frame.header.seq);
+  logMsg(LogCat::Ack, "ACK sent to %s for seq=%u", mac, frame.header.seq);
+
+  char line[32];
+  if (body.flags & kCrossHasBeacon) {
+    snprintf(line, sizeof(line), "%s #%u%s", roleName(from), body.minor,
+             (body.flags & kCrossUncertain) ? " ?" : "");
+  } else {
+    snprintf(line, sizeof(line), "%s no tag", roleName(from));
+  }
+  oledSetLastEvent(line);
+}
+
+static void onFrame(const DecodedFrame& frame, const RxMeta& meta) {
+  uint32_t now = millis();
+  PeerInfo* peer = peersNoteSeen(frame.header.src, now);
+  FrameType type = (FrameType)frame.header.type;
+
+  if (isMaster()) {
+    switch (type) {
+      case FrameType::Crossing:
+        logRx(frame, meta, "Crossing");
+        onCrossingFrame(frame, peer);
+        break;
+      case FrameType::SyncReply: {
+        SyncReplyBody body;
+        memcpy(&body, frame.body, sizeof(body));
+        logRx(frame, meta, "SyncReply");
+        peersNoteInfo(peer, body);
+        configSyncOnSyncReply(peer, body.configHash, now);
+        break;
+      }
+      case FrameType::SyncRequest:
+        logRx(frame, meta, "SyncRequest");
+        timeSyncOnRequest(now);
+        break;
+      case FrameType::LogChunk: {
+        LogChunkBody body;
+        memcpy(&body, frame.body, sizeof(body));
+        bool isNew = seqIsNew(peersCheckSeq(peer, frame.header.seq));
+        superDebugOnChunk(frame.header.src, body, isNew);
+        radioSendAck(frame.header.src, frame.header.seq);
+        break;
+      }
+      default:
+        break;  // Acks were handled by the link; the rest is client traffic
+    }
+    return;
+  }
+
+  // Client
+  switch (type) {
+    case FrameType::TimeSync:
+      logRx(frame, meta, "TimeSync");
+      timeSyncOnBeacon(frame, meta);
+      break;
+    case FrameType::ConfigValues: {
+      ConfigValuesBody body;
+      memcpy(&body, frame.body, sizeof(body));
+      configSyncOnValues(body, now);
+      break;
+    }
+    case FrameType::DumpRequest: {
+      DumpRequestBody body;
+      memcpy(&body, frame.body, sizeof(body));
+      if (macEquals(body.target, gDevice.mac)) superDebugOnDumpRequest();
+      break;
+    }
+    default:
+      break;  // other clients' frames and Acks for them
+  }
+}
+
+// ---------- Triggers ----------
+
+static void onTrigger(const TriggerEvent& ev) {
+  if (!isMaster()) {
+    // On START/SPLIT the PRG button is a test photocell.
+    startStationOnTrigger(ev.localMs, ev.pin);
+    return;
+  }
+  uint32_t syncedMs = timeToSynced(ev.localMs);
+  if (ev.isButton) {
+    if (cfg.timingMode == TimingMode::Paraslalom) {
+      specialOnStart(syncedMs, "master PRG button");
+    } else {
+      logMsg(LogCat::System, "PRG button on the master at %lu ms (not used in %s mode)",
+             (unsigned long)syncedMs, timingModeName(cfg.timingMode));
+      char line[32];
+      snprintf(line, sizeof(line), "Master %lums", (unsigned long)syncedMs);
+      oledSetLastEvent(line);
+    }
+    return;
+  }
+  if (cfg.timingMode == TimingMode::Standard) {
+    finishOnTrigger(syncedMs, ev.pin);
+  } else {
+    specialOnPhotocell(syncedMs, ev.pin);
+  }
+}
+
+// ---------- Setup and loop ----------
+
+static void haltWithError(const char* text) {
+  Serial.println(text);
+  oled.clear();
+  oled.drawString(0, 0, text);
+  oled.display();
+  while (true) delay(1000);
+}
+
+void appSetup() {
+  hwInitBoard();
+
+  hwReadMac(gDevice.mac);
+  macToStr(gDevice.mac, gDevice.id);
+  macFromStr(hwcfg::kMasterMacStr, gDevice.masterMac);
+  bool jumperOnMaster = false;
+  gDevice.role = ioDetectRole(gDevice.mac, gDevice.masterMac, &jumperOnMaster);
+
+  // The boot banner always goes to USB so every unit can be identified.
+  Serial.println("========================================");
+  Serial.printf("FUTT - Free Universal Training Timer %s\n", FW_VERSION_STRING);
+  Serial.printf("My ID: %s\n", gDevice.id);
+  Serial.printf("ROLE: %s\n", roleName(gDevice.role));
+  Serial.println("========================================");
+
+  if (isMaster()) displayLinkInit();
+  if (jumperOnMaster) {
+    logMsg(LogCat::System,
+           "WARNING: this is the master but the SPLIT jumper (GPIO%u) is also grounded - "
+           "running as master",
+           hwcfg::kSplitRolePin);
+  }
+
+  persistLoad();
+  settingsSetChangeListener(onSettingChanged);
+
+  bool tablesOk = peersInit((int)cfg.maxPeers);
+  if (isMaster()) tablesOk = finishInit() && tablesOk;
+  if (!tablesOk) haltWithError("Out of memory for tables");
+
+  int state = hwInitRadio((int8_t)cfg.txPowerDbm);
+  if (state != RADIOLIB_ERR_NONE) {
+    char text[40];
+    snprintf(text, sizeof(text), "LoRa init failed, code=%d", state);
+    haltWithError(text);
+  }
+  radioLinkInit(onFrame);
+  logMsg(LogCat::Radio, "LoRa ready: %.1f MHz SF%u, airtime %lu/%lu ms (short/long frame)",
+         (double)hwcfg::kLoraFreqMhz, hwcfg::kLoraSpreadingFactor,
+         (unsigned long)radioAirtimeMs(kShortFrameSize),
+         (unsigned long)radioAirtimeMs(kLongFrameSize));
+
+  ioInit();
+  if (!bleInit((int)cfg.maxBeacons)) logMsg(LogCat::Beacon, "ERROR: BLE scan not running");
+
+  randomSeed(esp_random());
+  timeSyncInit(millis());
+  oledTick(millis());
+
+  // Last: everything can answer GET/SET now.
+  if (isMaster()) displaySendReady();
+}
+
+void appLoop() {
+  uint32_t now = millis();
+
+  if ((uint32_t)(now - gLastHeapLogMs) >= cfg.heapLogMs) {
+    gLastHeapLogMs = now;
+    logMsg(LogCat::Diag, "Free heap: %lu bytes", (unsigned long)ESP.getFreeHeap());
+  }
+
+  // Triggers first: a crossing queued here goes out in this iteration.
+  TriggerEvent ev;
+  while (ioTakeTrigger(&ev)) onTrigger(ev);
+
+  radioLinkTick(millis());
+  timeSyncTick(millis());
+  peersTick(millis());
+  bleTick(millis());
+
+  if (isMaster()) {
+    finishTick(millis());
+    specialTick(timeNow());
+    displayLinkTick();
+  } else {
+    startStationTick(millis());
+  }
+  configSyncTick(millis());
+  superDebugTick(millis());
+  persistTick(millis());
+  oledTick(millis());
+
+  uint32_t took = millis() - now;
+  if (took > cfg.loopWarnMs) {
+    logMsg(LogCat::Diag, "Loop iteration took %lu ms (over LOOPWARN %lu ms)", (unsigned long)took,
+           (unsigned long)cfg.loopWarnMs);
+  }
+  delay(1);
+}
