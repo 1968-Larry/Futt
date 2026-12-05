@@ -13,4 +13,4 @@
 // bit is set on purpose: frames from firmware before 1.5 start with a message type in the
 // range 2..9, so they can never be mistaken for a current frame and are
 // reported as "old firmware" instead.
-#define LORA_PROTOCOL_VERSION 0xA2
+#define LORA_PROTOCOL_VERSION 0xA3

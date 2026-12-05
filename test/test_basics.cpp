@@ -4,6 +4,7 @@
 #include "crc32.h"
 #include "protocol.h"
 #include "seq_tracker.h"
+#include "sha256.h"
 #include "test_main.h"
 #include "text_format.h"
 #include "unit_role.h"
@@ -129,7 +130,7 @@ TEST(frame_rejects_corruption) {
   DecodedFrame frame;
 
   buf[12] ^= 0x01;
-  CHECK(decodeFrame(buf, len, &frame) == DecodeResult::BadCrc);
+  CHECK(decodeFrame(buf, len, &frame) == DecodeResult::BadCheck);
   buf[12] ^= 0x01;
 
   // Right size for the long format, but an Ack must be short.
@@ -262,4 +263,50 @@ TEST(role_choice_parse_and_resolve) {
   CHECK(resolveRole(RoleChoice::Start, true, true) == Role::Start);
   CHECK(resolveRole(RoleChoice::Master, false, true) == Role::Finish);
   CHECK(resolveRole(RoleChoice::Split, false, false) == Role::Split);
+}
+
+static void toHex(const uint8_t* data, size_t len, char* out) {
+  for (size_t i = 0; i < len; i++) sprintf(out + 2 * i, "%02x", data[i]);
+}
+
+TEST(sha256_and_hmac_known_values) {
+  uint8_t d[32];
+  char hex[65];
+  sha256((const uint8_t*)"abc", 3, d);
+  toHex(d, 32, hex);
+  CHECK_STR(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  const char* two = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";  // 2 blocks
+  sha256((const uint8_t*)two, strlen(two), d);
+  toHex(d, 32, hex);
+  CHECK_STR(hex, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+
+  // RFC 4231 test case 2
+  HmacKey key;
+  hmacSha256Init(&key, (const uint8_t*)"Jefe", 4);
+  const char* msg = "what do ya want for nothing?";
+  hmacSha256(key, (const uint8_t*)msg, strlen(msg), d);
+  toHex(d, 32, hex);
+  CHECK_STR(hex, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+}
+
+TEST(frame_check_depends_on_system_password) {
+  AckBody body;
+  memcpy(body.target, kSrc, 6);
+  body.ackedSeq = 7;
+  uint8_t buf[kMaxFrameSize];
+  DecodedFrame frame;
+
+  frameSetPassword("club-a");
+  uint16_t fingerprintA = frameKeyFingerprint();
+  size_t len = encodeFrame(FrameType::Ack, kSrc, 0, &body, sizeof(body), buf, sizeof(buf));
+  CHECK(decodeFrame(buf, len, &frame) == DecodeResult::Ok);
+
+  frameSetPassword("club-b");
+  CHECK(frameKeyFingerprint() != fingerprintA);
+  CHECK(decodeFrame(buf, len, &frame) == DecodeResult::BadCheck);
+
+  frameSetPassword("club-a");
+  CHECK(frameKeyFingerprint() == fingerprintA);
+  CHECK(decodeFrame(buf, len, &frame) == DecodeResult::Ok);
+  frameSetPassword(kDefaultSystemPassword);  // leave the default for other tests
 }

@@ -161,7 +161,7 @@ static void scenarioMaster() {
 
   // Display protocol
   std::vector<std::string> r = command("GET,1,VERSION");
-  EXPECT(hasLine(r, std::string("VER,1,FW=") + FW_VERSION_STRING + ";PROTO=A2;ROLE=MASTER"));
+  EXPECT(hasLine(r, std::string("VER,1,FW=") + FW_VERSION_STRING + ";PROTO=A3;ROLE=MASTER"));
 
   r = command("GET,2,SETTINGS");
   EXPECT(countPrefix(r, "CFG,2,") == 51);  // 50 settings + END
@@ -590,9 +590,9 @@ static void scenarioSplit() {
 // ---------- Setup portal ----------
 
 // Boots with PRG pressed, submits the portal form and expects a restart.
-static bool bootIntoPortal(const char* role, const char* master) {
+static bool bootIntoPortal(const char* role, const char* master, const char* password = "") {
   sim::setPinLevel(0, LOW);
-  sim::portalValues = {{"role", role}, {"master", master}};
+  sim::portalValues = {{"role", role}, {"master", master}, {"syspw", password}};
   sim::portalSubmit = true;
   sim::restarted = false;
   bool threw = false;
@@ -628,19 +628,27 @@ static void scenarioSetup() {
 
   // MASTER on a unit that is not the hw_config master; an empty master ID
   // clears it so it is learned again.
-  EXPECT(bootIntoPortal("MASTER", ""));
+  EXPECT(bootIntoPortal("MASTER", "", "club-a"));
   unitSetupLoad();
   EXPECT(unitSetupRoleChoice() == RoleChoice::Master);
   EXPECT(!unitSetupMasterId(id));
+  EXPECT(unitSetupHasOwnPassword() && std::string(unitSetupSystemPassword()) == "club-a");
 
   // Normal boot (PRG not pressed) runs as master.
   appSetup();
   EXPECT(isMaster() && macEquals(gDevice.masterMac, kStartMac));
   EXPECT(hasLine(sim::displayOutput(), "RDY,MASTER"));
 
-  // Another master's time sync is reported.
+  // A master of another system (other password) is not even seen; one with
+  // the same password is reported.
   TimeSyncBody ts;
   memset(&ts, 0, sizeof(ts));
+  frameSetPassword("club-b");
+  std::vector<uint8_t> foreign = frame(FrameType::TimeSync, kMasterMac, 0, &ts, sizeof(ts));
+  frameSetPassword("club-a");
+  deliver(foreign);
+  runFor(1100);
+  EXPECT(std::string(oled.rows[4]) != "2nd MASTER D43BC0");
   deliver(frame(FrameType::TimeSync, kMasterMac, 0, &ts, sizeof(ts)));
   runFor(1100);  // OLED redraws at most once per DISPLAYMIN
   EXPECT(std::string(oled.rows[4]) == "2nd MASTER D43BC0");

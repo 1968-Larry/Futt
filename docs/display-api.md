@@ -97,7 +97,7 @@ See [4](#4-display--master).
 
 ### `VER,<seq>,...` — reply to `GET,<seq>,VERSION`
 ```
-VER,<seq>,FW=1.6.0;PROTO=A2;ROLE=MASTER
+VER,<seq>,FW=1.6.0;PROTO=A3;ROLE=MASTER
 ```
 `PROTO` is the LoRa protocol version (hex). All units must run firmware with the same value.
 
@@ -386,7 +386,7 @@ Transfer is slow: about 80 bytes per second, so a full level-1 buffer (around 15
 ```
 Master → RDY,MASTER
 Display → GET,1,VERSION
-Master → VER,1,FW=1.6.0;PROTO=A2;ROLE=MASTER
+Master → VER,1,FW=1.6.0;PROTO=A3;ROLE=MASTER
 Display → GET,2,SETTINGS
 Master → CFG,2,MODE=HYBRID
          ... one line per setting ...

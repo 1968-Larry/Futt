@@ -16,6 +16,7 @@
 #include "oled.h"
 #include "peers.h"
 #include "persist.h"
+#include "protocol.h"
 #include "radio_link.h"
 #include "rtc.h"
 #include "settings.h"
@@ -163,7 +164,12 @@ static void onFrame(const DecodedFrame& frame, const RxMeta& meta) {
     return;
   }
 
-  // Client
+  // Client. Settings and dump requests count only from this unit's own
+  // master (time syncs are checked in time_sync).
+  bool fromOwnMaster = gDevice.masterKnown && macEquals(frame.header.src, gDevice.masterMac);
+  if ((type == FrameType::ConfigValues || type == FrameType::DumpRequest) && !fromOwnMaster) {
+    return;
+  }
   switch (type) {
     case FrameType::TimeSync:
       logRx(frame, meta, "TimeSync");
@@ -230,6 +236,7 @@ void appSetup() {
   hwReadMac(gDevice.mac);
   macToStr(gDevice.mac, gDevice.id);
   unitSetupLoad();
+  frameSetPassword(unitSetupSystemPassword());
   unitSetupBootWindow();  // may run the setup portal and restart
 
   uint8_t defaultMaster[6];
@@ -248,6 +255,8 @@ void appSetup() {
   Serial.printf("FUTT - Free Universal Training Timer %s\n", FW_VERSION_STRING);
   Serial.printf("My ID: %s\n", gDevice.id);
   Serial.printf("ROLE: %s (setup: %s)\n", roleName(gDevice.role), roleChoiceName(choice));
+  Serial.printf("SYSTEM KEY: %04X%s\n", frameKeyFingerprint(),
+                unitSetupHasOwnPassword() ? "" : " (default password - set one in setup)");
   if (!isMaster()) {
     char master[13];
     macToStr(gDevice.masterMac, master);

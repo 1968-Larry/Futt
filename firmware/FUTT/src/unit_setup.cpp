@@ -12,16 +12,20 @@
 #include "board.h"
 #include "device.h"
 #include "logging.h"
+#include "protocol.h"
 #include "text_format.h"
 
 static const char* kNamespace = "futtunit";
 static const char* kKeyRole = "role";
 static const char* kKeyMaster = "master";    // set in the portal
 static const char* kKeyLearned = "learned";  // heard in a time sync
+static const char* kKeyPassword = "syspw";
+static const size_t kMaxPassword = 32;
 
 static RoleChoice gChoice = RoleChoice::Auto;
 static char gMasterSet[13] = "";
 static char gMasterLearned[13] = "";
+static char gPassword[kMaxPassword + 1] = "";
 
 static void readId(Preferences& prefs, const char* key, char* out) {
   String text = prefs.getString(key, "");
@@ -40,11 +44,20 @@ void unitSetupLoad() {
   gChoice = (raw >= 0 && raw <= (int32_t)RoleChoice::Split) ? (RoleChoice)raw : RoleChoice::Auto;
   readId(prefs, kKeyMaster, gMasterSet);
   readId(prefs, kKeyLearned, gMasterLearned);
+  copyText(gPassword, sizeof(gPassword), prefs.getString(kKeyPassword, "").c_str());
   prefs.end();
 }
 
 RoleChoice unitSetupRoleChoice() {
   return gChoice;
+}
+
+const char* unitSetupSystemPassword() {
+  return gPassword[0] != '\0' ? gPassword : kDefaultSystemPassword;
+}
+
+bool unitSetupHasOwnPassword() {
+  return gPassword[0] != '\0';
 }
 
 bool unitSetupMasterId(uint8_t* mac) {
@@ -78,7 +91,8 @@ static void showLines(const char* l0, const char* l1, const char* l2, const char
 }
 
 // Checks and stores what was entered. False (nothing stored) on bad input.
-static bool saveFromPortal(const char* roleText, const char* masterText, char* err, size_t errLen) {
+static bool saveFromPortal(const char* roleText, const char* masterText, const char* password,
+                           char* err, size_t errLen) {
   RoleChoice choice;
   if (!parseRoleChoice(roleText, &choice)) {
     snprintf(err, errLen, "Bad role: %s", roleText);
@@ -94,6 +108,10 @@ static bool saveFromPortal(const char* roleText, const char* masterText, char* e
     }
     macToStr(mac, master);
   }
+  if (strlen(password) > kMaxPassword) {
+    snprintf(err, errLen, "Password over %u chars", (unsigned)kMaxPassword);
+    return false;
+  }
 
   Preferences prefs;
   if (!prefs.begin(kNamespace, false)) {
@@ -103,9 +121,12 @@ static bool saveFromPortal(const char* roleText, const char* masterText, char* e
   prefs.putInt(kKeyRole, (int32_t)choice);
   prefs.putString(kKeyMaster, master);
   prefs.putString(kKeyLearned, "");  // a new master is learned again
+  prefs.putString(kKeyPassword, password);
   prefs.end();
-  logMsg(LogCat::System, "Setup saved: role %s, master %s", roleChoiceName(choice),
-         master[0] != '\0' ? master : "learned from the first time sync");
+  frameSetPassword(password[0] != '\0' ? password : kDefaultSystemPassword);
+  logMsg(LogCat::System, "Setup saved: role %s, master %s, system key %04X%s",
+         roleChoiceName(choice), master[0] != '\0' ? master : "learned from the first time sync",
+         frameKeyFingerprint(), password[0] != '\0' ? "" : " (default password)");
   return true;
 }
 
@@ -119,19 +140,24 @@ static void runPortal() {
   showLines("SETUP MODE", wifiLine, "Open 192.168.4.1", "Setup > Save", idLine);
   logMsg(LogCat::System, "Setup portal: join WiFi %s and open http://192.168.4.1", apName);
 
-  char info[200];
+  char info[420];
   snprintf(info, sizeof(info),
-           "<p>Unit ID <b>%s</b>. Role: AUTO, MASTER, START or SPLIT. Master ID: the "
-           "master's ID (12 hex characters), or empty to learn it from the master.</p>",
-           gDevice.id);
+           "<p>Unit ID <b>%s</b>, system key <b>%04X</b>.</p><p>Role: AUTO, MASTER, START or "
+           "SPLIT. Master ID: the master's ID (12 hex characters), or empty to learn it from the "
+           "master. System password: the same on every unit of this system (up to %u "
+           "characters, empty = default); units with another password are ignored. All units "
+           "with the same password show the same system key.</p>",
+           gDevice.id, frameKeyFingerprint(), (unsigned)kMaxPassword);
   WiFiManagerParameter infoParam(info);
   WiFiManagerParameter roleParam("role", "Role", roleChoiceName(gChoice), 7);
   WiFiManagerParameter masterParam("master", "Master ID", gMasterSet, 12);
+  WiFiManagerParameter passwordParam("syspw", "System password", gPassword, (int)kMaxPassword);
 
   WiFiManager wm;
   wm.addParameter(&infoParam);
   wm.addParameter(&roleParam);
   wm.addParameter(&masterParam);
+  wm.addParameter(&passwordParam);
   bool saved = false;
   wm.setSaveParamsCallback([&saved]() { saved = true; });
   std::vector<const char*> menu = {"param", "info", "exit"};
@@ -146,7 +172,8 @@ static void runPortal() {
     if (saved) {
       saved = false;
       char err[48];
-      if (saveFromPortal(roleParam.getValue(), masterParam.getValue(), err, sizeof(err))) {
+      if (saveFromPortal(roleParam.getValue(), masterParam.getValue(), passwordParam.getValue(),
+                         err, sizeof(err))) {
         showLines("SETUP SAVED", "", "Restarting...", "", idLine);
         delay(1500);  // let the page answer first
         hwRestart();
@@ -167,7 +194,10 @@ void unitSetupBootWindow() {
   pinMode(hwcfg::kButtonPin, INPUT_PULLUP);
   char roleLine[32];
   snprintf(roleLine, sizeof(roleLine), "Role setting: %s", roleChoiceName(gChoice));
-  showLines("FUTT", "Press PRG for setup", "", roleLine, "");
+  char keyLine[32];
+  snprintf(keyLine, sizeof(keyLine), "System key: %04X%s", frameKeyFingerprint(),
+           unitSetupHasOwnPassword() ? "" : " (default)");
+  showLines("FUTT", "Press PRG for setup", "", roleLine, keyLine);
 
   int lowCount = 0;
   for (uint32_t waited = 0; waited < hwcfg::kSetupWindowMs; waited += 20) {

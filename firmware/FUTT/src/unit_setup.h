@@ -7,6 +7,10 @@
 // open 192.168.4.1. (Holding PRG while power is applied starts the ESP32
 // download mode instead, so press it after the screen lights up.)
 //
+// The system password keys the check on every LoRa frame (protocol.h):
+// all units of one system need the same password, and they ignore frames
+// from other FUTT systems. Empty means the default password.
+//
 // Clients that have no master ID set learn it from the first time sync
 // they hear and keep it until it is cleared in the portal.
 
@@ -21,6 +25,10 @@ void unitSetupLoad();
 void unitSetupBootWindow();
 
 RoleChoice unitSetupRoleChoice();
+
+// The password for frameSetPassword(): the saved one, or the default.
+const char* unitSetupSystemPassword();
+bool unitSetupHasOwnPassword();
 
 // Master ID for a client: set in the portal, else learned. False if
 // neither is known yet.

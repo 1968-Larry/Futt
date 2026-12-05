@@ -83,12 +83,6 @@ void timeSyncOnRequest(uint32_t nowMs) {
 }
 
 void timeSyncOnBeacon(const DecodedFrame& frame, const RxMeta& meta) {
-  TimeSyncBody body;
-  memcpy(&body, frame.body, sizeof(body));
-  gMasterEverHeard = true;
-  gLastBeaconRxMs = meta.rxLocalMs;
-  configSyncNoteMasterHash(body.configHash);
-
   char mac[13];
   macToStr(frame.header.src, mac);
   if (!gDevice.masterKnown) {
@@ -97,8 +91,18 @@ void timeSyncOnBeacon(const DecodedFrame& frame, const RxMeta& meta) {
     unitSetupLearnMaster(frame.header.src);
     logMsg(LogCat::TimeSync, "Master learned and saved: %s", mac);
   } else if (!macEquals(frame.header.src, gDevice.masterMac)) {
-    logMsg(LogCat::TimeSync, "WARNING: time sync from %s, which is not this unit's master", mac);
+    logMsg(LogCat::TimeSync,
+           "WARNING: time sync from %s ignored - this unit's master is another one (change it "
+           "in the setup portal)",
+           mac);
+    return;
   }
+
+  TimeSyncBody body;
+  memcpy(&body, frame.body, sizeof(body));
+  gMasterEverHeard = true;
+  gLastBeaconRxMs = meta.rxLocalMs;
+  configSyncNoteMasterHash(body.configHash);
 
   // The master read its clock just before transmitting; it is one airtime
   // later when the frame has been fully received here.

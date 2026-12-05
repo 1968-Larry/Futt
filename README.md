@@ -28,9 +28,11 @@ Each unit is set up once over WiFi:
 
 1. Power the unit on. While the OLED shows **Press PRG for setup** (about 1.5 s), press PRG. Do not hold PRG while power is applied: that starts the ESP32's USB download mode instead.
 2. Join the WiFi **FUTT-Setup-xxxx** (the last four characters of the unit's ID) and open http://192.168.4.1, then **Setup**.
-3. Fill in **Role** (`AUTO`, `MASTER`, `START` or `SPLIT`) and, on START/SPLIT, optionally **Master ID**. Save; the unit restarts with the new role. Without a save the portal closes after 10 minutes and the unit restarts unchanged.
+3. Fill in **Role** (`AUTO`, `MASTER`, `START` or `SPLIT`), on START/SPLIT optionally **Master ID**, and the **System password**, the same on every unit of your system. Save; the unit restarts with the new role. Without a save the portal closes after 10 minutes and the unit restarts unchanged.
 
-A START/SPLIT with an empty Master ID learns it from the first time sync it hears and keeps it; clearing the field in the portal makes it learn again. A master that hears another master's time sync warns on its OLED (`2nd MASTER …`) and in the log. The setup is kept by `FACTORYRESET`.
+The system password keys a check on every LoRa frame, so units ignore other FUTT systems nearby (see [docs/lora-protocol.md](docs/lora-protocol.md)). Each unit shows its **system key** (4 hex digits, derived from the password) at boot: all units of one system must show the same. Without a password set, the default is used and the key is marked `(default)`.
+
+A START/SPLIT with an empty Master ID learns it from the first time sync it hears and keeps it; clearing the field in the portal makes it learn again. Time syncs, settings and dump requests from any other master are ignored. A master that hears another master's time sync warns on its OLED (`2nd MASTER …`) and in the log. The setup is kept by `FACTORYRESET`.
 
 With role `AUTO` (the default until a role is saved) the old rules apply:
 
@@ -101,7 +103,7 @@ tools/check.sh             runs all of the above
 | `app` | Boot sequence, main loop, routing of received frames and triggers |
 | `board`, `hw_config` | Board bring-up; fixed pins and radio parameters |
 | `io` | Photocell and button interrupts, role detection |
-| `radio_link`, `protocol`, `seq_tracker`, `crc32` | Frames, ACKs and the reliable send queue |
+| `radio_link`, `protocol`, `sha256`, `seq_tracker`, `crc32` | Frames, ACKs and the reliable send queue |
 | `time_sync` | Shared race clock |
 | `peers` | Other units: online state, sequence tracking, firmware and config state |
 | `settings`, `settings_table`, `persist`, `config_sync` | Settings registry, flash storage, sync to START/SPLIT |
@@ -114,7 +116,7 @@ tools/check.sh             runs all of the above
 | `rtc`, `civil_time` | MASTER: optional DS3231 clock; UTC date and ISO text |
 | `oled`, `logging`, `superdebug`, `ota` | Board OLED, logging, cross-unit debug buffer, WiFi update |
 
-`identity`, `race_data`, `para_engine`, `speed_engine`, `settings`, `protocol`, `seq_tracker`, `civil_time` and `unit_role` have no hardware dependencies and are unit tested.
+`identity`, `race_data`, `para_engine`, `speed_engine`, `settings`, `protocol`, `seq_tracker`, `civil_time`, `unit_role` and `sha256` have no hardware dependencies and are unit tested.
 
 ### Display firmware modules
 
