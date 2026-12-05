@@ -7,12 +7,20 @@
 
 namespace hwcfg {
 
-// The one unit whose WiFi MAC matches this becomes the master (finish
-// station). It must exactly match the "My ID" line printed at boot.
+// With role AUTO (the default until a role is chosen in the setup portal,
+// see src/unit_setup.h), the unit whose WiFi MAC matches this becomes the
+// master (finish station). It must exactly match the "My ID" line printed
+// at boot.
 static const char* const kMasterMacStr = "70AF09D43BC0";
 
-// START vs SPLIT is chosen with a jumper: floating = START, GND = SPLIT.
-// Not read on the master, where GPIO47 is the display UART's RX.
+// How long the OLED offers the setup portal after power-on, and how long
+// the portal stays open before the unit restarts as before.
+static const uint32_t kSetupWindowMs = 1500;
+static const uint32_t kSetupPortalTimeoutMs = 10UL * 60 * 1000;
+
+// With role AUTO, START vs SPLIT is chosen with a jumper: floating =
+// START, GND = SPLIT. Not read on the master, where GPIO47 is the display
+// UART's RX, nor when a role is saved in the setup portal.
 static const uint8_t kSplitRolePin = 47;
 
 // PRG/BOOT button. On START/SPLIT it simulates a photocell trigger.

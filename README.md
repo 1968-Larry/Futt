@@ -24,6 +24,16 @@ Besides standard timing the master has a **paraslalom** mode and a **speed** mod
 
 ### Choosing the role
 
+Each unit is set up once over WiFi:
+
+1. Power the unit on. While the OLED shows **Press PRG for setup** (about 1.5 s), press PRG. Do not hold PRG while power is applied: that starts the ESP32's USB download mode instead.
+2. Join the WiFi **FUTT-Setup-xxxx** (the last four characters of the unit's ID) and open http://192.168.4.1, then **Setup**.
+3. Fill in **Role** (`AUTO`, `MASTER`, `START` or `SPLIT`) and, on START/SPLIT, optionally **Master ID**. Save; the unit restarts with the new role. Without a save the portal closes after 10 minutes and the unit restarts unchanged.
+
+A START/SPLIT with an empty Master ID learns it from the first time sync it hears and keeps it; clearing the field in the portal makes it learn again. A master that hears another master's time sync warns on its OLED (`2nd MASTER …`) and in the log. The setup is kept by `FACTORYRESET`.
+
+With role `AUTO` (the default until a role is saved) the old rules apply:
+
 | Role | How |
 |---|---|
 | MASTER | The unit whose MAC equals `kMasterMacStr` in `firmware/FUTT/hw_config.h`. Every unit prints its MAC as `My ID:` at boot. |
@@ -100,10 +110,11 @@ tools/check.sh             runs all of the above
 | `finish_station`, `identity`, `race_data` | MASTER: queue, matching, results, personal bests |
 | `special_modes`, `para_engine`, `speed_engine` | Paraslalom and speed |
 | `display_link` | Serial protocol to the display |
+| `unit_setup`, `unit_role` | Role and master ID kept in flash; the WiFi setup portal |
 | `rtc`, `civil_time` | MASTER: optional DS3231 clock; UTC date and ISO text |
 | `oled`, `logging`, `superdebug`, `ota` | Board OLED, logging, cross-unit debug buffer, WiFi update |
 
-`identity`, `race_data`, `para_engine`, `speed_engine`, `settings`, `protocol`, `seq_tracker` and `civil_time` have no hardware dependencies and are unit tested.
+`identity`, `race_data`, `para_engine`, `speed_engine`, `settings`, `protocol`, `seq_tracker`, `civil_time` and `unit_role` have no hardware dependencies and are unit tested.
 
 ### Display firmware modules
 

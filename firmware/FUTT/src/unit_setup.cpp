@@ -1,0 +1,180 @@
+#include "unit_setup.h"
+
+#include <Arduino.h>
+#include <Preferences.h>
+#include <WiFiManager.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <vector>
+
+#include "../hw_config.h"
+#include "board.h"
+#include "device.h"
+#include "logging.h"
+#include "text_format.h"
+
+static const char* kNamespace = "futtunit";
+static const char* kKeyRole = "role";
+static const char* kKeyMaster = "master";    // set in the portal
+static const char* kKeyLearned = "learned";  // heard in a time sync
+
+static RoleChoice gChoice = RoleChoice::Auto;
+static char gMasterSet[13] = "";
+static char gMasterLearned[13] = "";
+
+static void readId(Preferences& prefs, const char* key, char* out) {
+  String text = prefs.getString(key, "");
+  uint8_t mac[6];
+  if (text.length() == 12 && macFromStr(text.c_str(), mac)) {
+    macToStr(mac, out);  // normalized upper case
+  } else {
+    out[0] = '\0';
+  }
+}
+
+void unitSetupLoad() {
+  Preferences prefs;
+  if (!prefs.begin(kNamespace, true)) return;  // nothing saved yet
+  int32_t raw = prefs.getInt(kKeyRole, (int32_t)RoleChoice::Auto);
+  gChoice = (raw >= 0 && raw <= (int32_t)RoleChoice::Split) ? (RoleChoice)raw : RoleChoice::Auto;
+  readId(prefs, kKeyMaster, gMasterSet);
+  readId(prefs, kKeyLearned, gMasterLearned);
+  prefs.end();
+}
+
+RoleChoice unitSetupRoleChoice() {
+  return gChoice;
+}
+
+bool unitSetupMasterId(uint8_t* mac) {
+  if (gMasterSet[0] != '\0') return macFromStr(gMasterSet, mac);
+  if (gMasterLearned[0] != '\0') return macFromStr(gMasterLearned, mac);
+  return false;
+}
+
+bool unitSetupMasterIsLearned() {
+  return gMasterSet[0] == '\0' && gMasterLearned[0] != '\0';
+}
+
+void unitSetupLearnMaster(const uint8_t* mac) {
+  macToStr(mac, gMasterLearned);
+  Preferences prefs;
+  if (!prefs.begin(kNamespace, false)) return;
+  prefs.putString(kKeyLearned, gMasterLearned);
+  prefs.end();
+}
+
+// ---------- Portal ----------
+
+static void showLines(const char* l0, const char* l1, const char* l2, const char* l3,
+                      const char* l4) {
+  const char* lines[5] = {l0, l1, l2, l3, l4};
+  static const int16_t kRowY[5] = {0, 12, 24, 36, 50};
+  oled.clear();
+  oled.setFont(ArialMT_Plain_10);
+  for (int i = 0; i < 5; i++) oled.drawString(0, kRowY[i], lines[i]);
+  oled.display();
+}
+
+// Checks and stores what was entered. False (nothing stored) on bad input.
+static bool saveFromPortal(const char* roleText, const char* masterText, char* err, size_t errLen) {
+  RoleChoice choice;
+  if (!parseRoleChoice(roleText, &choice)) {
+    snprintf(err, errLen, "Bad role: %s", roleText);
+    return false;
+  }
+  char master[13] = "";
+  while (*masterText == ' ') masterText++;
+  if (*masterText != '\0') {
+    uint8_t mac[6];
+    if (strlen(masterText) != 12 || !macFromStr(masterText, mac)) {
+      snprintf(err, errLen, "Bad master ID: %s", masterText);
+      return false;
+    }
+    macToStr(mac, master);
+  }
+
+  Preferences prefs;
+  if (!prefs.begin(kNamespace, false)) {
+    snprintf(err, errLen, "Flash storage failed");
+    return false;
+  }
+  prefs.putInt(kKeyRole, (int32_t)choice);
+  prefs.putString(kKeyMaster, master);
+  prefs.putString(kKeyLearned, "");  // a new master is learned again
+  prefs.end();
+  logMsg(LogCat::System, "Setup saved: role %s, master %s", roleChoiceName(choice),
+         master[0] != '\0' ? master : "learned from the first time sync");
+  return true;
+}
+
+static void runPortal() {
+  char apName[24];
+  snprintf(apName, sizeof(apName), "FUTT-Setup-%s", gDevice.id + 8);
+  char wifiLine[32];
+  snprintf(wifiLine, sizeof(wifiLine), "WiFi: %s", apName);
+  char idLine[24];
+  snprintf(idLine, sizeof(idLine), "ID: %s", gDevice.id);
+  showLines("SETUP MODE", wifiLine, "Open 192.168.4.1", "Setup > Save", idLine);
+  logMsg(LogCat::System, "Setup portal: join WiFi %s and open http://192.168.4.1", apName);
+
+  char info[200];
+  snprintf(info, sizeof(info),
+           "<p>Unit ID <b>%s</b>. Role: AUTO, MASTER, START or SPLIT. Master ID: the "
+           "master's ID (12 hex characters), or empty to learn it from the master.</p>",
+           gDevice.id);
+  WiFiManagerParameter infoParam(info);
+  WiFiManagerParameter roleParam("role", "Role", roleChoiceName(gChoice), 7);
+  WiFiManagerParameter masterParam("master", "Master ID", gMasterSet, 12);
+
+  WiFiManager wm;
+  wm.addParameter(&infoParam);
+  wm.addParameter(&roleParam);
+  wm.addParameter(&masterParam);
+  bool saved = false;
+  wm.setSaveParamsCallback([&saved]() { saved = true; });
+  std::vector<const char*> menu = {"param", "info", "exit"};
+  wm.setMenu(menu);
+  wm.setTitle("FUTT setup");
+  wm.setConfigPortalBlocking(false);
+  wm.startConfigPortal(apName);
+
+  uint32_t startMs = millis();
+  while (true) {
+    wm.process();
+    if (saved) {
+      saved = false;
+      char err[48];
+      if (saveFromPortal(roleParam.getValue(), masterParam.getValue(), err, sizeof(err))) {
+        showLines("SETUP SAVED", "", "Restarting...", "", idLine);
+        delay(1500);  // let the page answer first
+        hwRestart();
+      }
+      logMsg(LogCat::System, "Setup not saved: %s", err);
+      showLines("SETUP MODE", wifiLine, "Open 192.168.4.1", err, idLine);
+    }
+    if (!wm.getConfigPortalActive() ||
+        (uint32_t)(millis() - startMs) >= hwcfg::kSetupPortalTimeoutMs) {
+      logMsg(LogCat::System, "Setup portal closed - restarting unchanged");
+      hwRestart();
+    }
+    delay(10);
+  }
+}
+
+void unitSetupBootWindow() {
+  pinMode(hwcfg::kButtonPin, INPUT_PULLUP);
+  char roleLine[32];
+  snprintf(roleLine, sizeof(roleLine), "Role setting: %s", roleChoiceName(gChoice));
+  showLines("FUTT", "Press PRG for setup", "", roleLine, "");
+
+  int lowCount = 0;
+  for (uint32_t waited = 0; waited < hwcfg::kSetupWindowMs; waited += 20) {
+    lowCount = digitalRead(hwcfg::kButtonPin) == LOW ? lowCount + 1 : 0;
+    if (lowCount >= 3) runPortal();  // never returns
+    delay(20);
+  }
+  oled.clear();
+  oled.display();
+}

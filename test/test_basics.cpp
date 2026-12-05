@@ -6,6 +6,7 @@
 #include "seq_tracker.h"
 #include "test_main.h"
 #include "text_format.h"
+#include "unit_role.h"
 #include "version.h"
 
 TEST(format_race_time) {
@@ -238,4 +239,27 @@ TEST(civil_time_rejects_bad_text) {
   CHECK(!parseIsoUtc("2026-12-5T17:28:00Z", &epoch));
   CHECK(!parseIsoUtc("", &epoch));
   CHECK(!parseIsoUtc(nullptr, &epoch));
+}
+
+TEST(role_choice_parse_and_resolve) {
+  RoleChoice c = RoleChoice::Auto;
+  CHECK(parseRoleChoice("master", &c) && c == RoleChoice::Master);
+  CHECK(parseRoleChoice("  Split ", &c) && c == RoleChoice::Split);
+  CHECK(parseRoleChoice("START", &c) && c == RoleChoice::Start);
+  CHECK(parseRoleChoice("auto", &c) && c == RoleChoice::Auto);
+  CHECK(!parseRoleChoice("", &c));
+  CHECK(!parseRoleChoice("finish", &c));
+  CHECK(!parseRoleChoice("start split", &c));
+  CHECK(!parseRoleChoice("masterful", &c));
+  CHECK(!parseRoleChoice(nullptr, &c));
+  CHECK_STR(roleChoiceName(RoleChoice::Split), "SPLIT");
+
+  // AUTO keeps the old behaviour: MAC first, then the jumper.
+  CHECK(resolveRole(RoleChoice::Auto, true, true) == Role::Finish);
+  CHECK(resolveRole(RoleChoice::Auto, false, true) == Role::Split);
+  CHECK(resolveRole(RoleChoice::Auto, false, false) == Role::Start);
+  // A chosen role wins over both.
+  CHECK(resolveRole(RoleChoice::Start, true, true) == Role::Start);
+  CHECK(resolveRole(RoleChoice::Master, false, true) == Role::Finish);
+  CHECK(resolveRole(RoleChoice::Split, false, false) == Role::Split);
 }

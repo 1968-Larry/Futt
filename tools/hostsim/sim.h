@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,12 @@ extern uint8_t rtcRegs[kRtcRegCount];
 
 // Display: the next sntp_get_sync_status() reports a completed NTP sync.
 extern bool ntpSyncPending;
+
+// Setup portal (stubs/WiFiManager.h): the AP name it opened, and a form
+// submit (field id -> value) delivered on the next process().
+extern std::string portalApName;
+extern bool portalSubmit;
+extern std::map<std::string, std::string> portalValues;
 
 void setQuiet(bool quiet);  // suppress USB serial echo
 
