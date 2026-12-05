@@ -10,8 +10,8 @@ Firmware in `firmware/FUTTDisplay`. It shows the master's results on a 64x32 LED
 
 | Display (Matrix Portal S3) | Master (Heltec V3) |
 |---|---|
-| GPIO8 (RX) | GPIO42 (TX) |
-| GPIO18 (TX) | GPIO41 (RX) |
+| GPIO8 (RX) | GPIO48 (TX), terminal U3 pin 1 |
+| GPIO18 (TX) | GPIO47 (RX), terminal U3 pin 2 |
 | GND | GND |
 
 Both run 115200 baud (the display's baud rate can be changed on its web page). USB serial on the display is only for logging, and for typing test lines such as `EVT,38.09 22` as if they came from the master.
@@ -39,7 +39,7 @@ pio run -t upload
 - **Port 8080**: WiFiManager's page for choosing the WiFi network.
 - Arduino OTA upload as `futt-display` (password `password` until changed).
 - **Change both passwords** under *Passwords* on the web page. They are kept in the display's flash and take effect after a restart (button on the same page). The access point password must be 8-63 characters. The default is `kDefaultPassword` in `display_config.h`.
-- Result timestamps come from NTP (Swedish time). Without internet they are written as time since boot (`boot+…`).
+- Result timestamps come from NTP (Swedish time). After each NTP sync, and when the master restarts, the display sets the master's DS3231 clock (`SET,<seq>,CLOCK`). Without internet it takes the time from the master's clock instead (`GET,<seq>,CLOCK`, retried every 5 minutes until the master has a valid time, then hourly). Only with neither are they written as time since boot (`boot+…`).
 
 ## Web page
 
@@ -71,7 +71,7 @@ Every result is written to `/results.jsonl` before anything else is done with it
 | Field | Meaning |
 |---|---|
 | `rid` | Number that counts up for every row and never repeats on that display (kept across restarts) |
-| `ts` | Local time `YYYY-MM-DDTHH:MM:SS`; `boot+<uptime>` before NTP has set the clock |
+| `ts` | Local time `YYYY-MM-DDTHH:MM:SS`; `boot+<uptime>` before NTP or the master has set the clock |
 | `mode` | `STANDARD`, `SPLIT`, `PARASLALOM`, `SPEED` |
 | `id`, `value` | Racer number and time; paraslalom: winner lane and time (or `WIN`); speed: empty and km/h |
 | `id2`, `value2` | Standard: `split` and the split time when the run had one; paraslalom: loser lane and margin |

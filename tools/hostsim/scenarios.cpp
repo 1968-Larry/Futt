@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "app.h"
+#include "board.h"
 #include "config_sync.h"
 #include "persist.h"
 #include "protocol.h"
@@ -145,6 +146,14 @@ static std::string raceTime(uint32_t ms) {
 
 static void scenarioMaster() {
   sim::setMac(kMasterMac);
+  // A DS3231 as it comes up after losing all power: 2000-01-01, stop flag set.
+  sim::rtcAttached = true;
+  memset(sim::rtcRegs, 0, sizeof(sim::rtcRegs));
+  sim::rtcRegs[3] = 1;
+  sim::rtcRegs[4] = 1;
+  sim::rtcRegs[5] = 1;
+  sim::rtcRegs[0x0E] = 0x1C;
+  sim::rtcRegs[0x0F] = 0x88;
   appSetup();
   EXPECT(hasLine(sim::displayOutput(), "RDY,MASTER"));
 
@@ -380,6 +389,22 @@ static void scenarioMaster() {
   }
   EXPECT(threw && sim::restarted);
   EXPECT(hasLine(displaySince(d0), "ACK,17,OK"));
+
+  // RTC: not set yet, then set by the display.
+  EXPECT(hasLine(command("GET,40,CLOCK"), "CLOCK,40,2000-01-01T00:00:00Z,VALID=0"));
+  runFor(1100);
+  EXPECT(std::string(oled.rows[1]) == "Role: MASTER  --:--:--");
+  EXPECT(hasLine(command("SET,41,CLOCK,2026-12-05T17:28:00Z"), "ACK,41,OK"));
+  const uint8_t expectRegs[7] = {0x00, 0x28, 0x17, 6, 0x05, 0x12, 0x26};  // 6 = Saturday
+  EXPECT(memcmp(sim::rtcRegs, expectRegs, sizeof(expectRegs)) == 0);
+  EXPECT(sim::rtcRegs[0x0F] == 0x08);  // stop flag cleared, other bits kept
+  EXPECT(hasLine(command("GET,42,CLOCK"), "CLOCK,42,2026-12-05T17:28:00Z,VALID=1"));
+  runFor(1100);
+  // Local time (CET), carried forward from the last read.
+  EXPECT(std::string(oled.rows[1]) == "Role: MASTER  18:28:01");
+  EXPECT(hasLine(command("SET,43,CLOCK,2026-02-29T00:00:00Z"),
+                 "ACK,43,ERR,expected YYYY-MM-DDTHH:MM:SSZ"));
+  EXPECT(hasLine(command("SET,44,CLOCK,soon"), "ACK,44,ERR,expected YYYY-MM-DDTHH:MM:SSZ"));
 }
 
 // ---------- START ----------

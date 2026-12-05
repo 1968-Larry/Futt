@@ -1,5 +1,6 @@
-// Formatting, CRC, frame encoding and sequence tracking.
+// Formatting, calendar time, CRC, frame encoding and sequence tracking.
 
+#include "civil_time.h"
 #include "crc32.h"
 #include "protocol.h"
 #include "seq_tracker.h"
@@ -194,4 +195,47 @@ TEST(format_tag_id) {
   CHECK_STR(buf, "0001:0016 (#22)");
   formatTagId(0, 0, buf, sizeof(buf));
   CHECK_STR(buf, "no tag");
+}
+
+TEST(civil_time_round_trip) {
+  char iso[24];
+  formatIsoUtc(0, iso, sizeof(iso));
+  CHECK_STR(iso, "1970-01-01T00:00:00Z");
+
+  uint32_t epoch = 0;
+  CHECK(parseIsoUtc("2026-12-05T17:28:00Z", &epoch));
+  CHECK_EQ(epoch, 1796491680UL);
+  formatIsoUtc(epoch, iso, sizeof(iso));
+  CHECK_STR(iso, "2026-12-05T17:28:00Z");
+  CHECK_EQ(civilWeekday(epoch), 6);  // Saturday
+
+  CHECK(parseIsoUtc("2000-01-01T00:00:00", &epoch));  // Z is optional
+  CHECK_EQ(epoch, 946684800UL);
+  CHECK_EQ(civilWeekday(epoch), 6);
+  CHECK(parseIsoUtc("2028-02-29T23:59:59Z", &epoch));  // leap day
+  formatIsoUtc(epoch, iso, sizeof(iso));
+  CHECK_STR(iso, "2028-02-29T23:59:59Z");
+  CHECK(parseIsoUtc("2099-12-31T23:59:59Z", &epoch));
+  formatIsoUtc(epoch, iso, sizeof(iso));
+  CHECK_STR(iso, "2099-12-31T23:59:59Z");
+
+  // Every day of 2000..2099 survives the round trip.
+  for (uint32_t day = 10957; day < 47482; day++) {
+    CivilTime t = civilFromEpoch(day * 86400UL + 3661);
+    CHECK(civilIsValid(t));
+    CHECK_EQ(civilToEpoch(t), day * 86400UL + 3661);
+  }
+}
+
+TEST(civil_time_rejects_bad_text) {
+  uint32_t epoch = 0;
+  CHECK(!parseIsoUtc("2026-02-29T00:00:00Z", &epoch));  // not a leap year
+  CHECK(!parseIsoUtc("1999-12-31T23:59:59Z", &epoch));
+  CHECK(!parseIsoUtc("2026-12-05 17:28:00", &epoch));
+  CHECK(!parseIsoUtc("2026-12-05T24:00:00Z", &epoch));
+  CHECK(!parseIsoUtc("2026-12-05T17:28:00+01:00", &epoch));
+  CHECK(!parseIsoUtc("2026-12-05T17:28:00ZZ", &epoch));
+  CHECK(!parseIsoUtc("2026-12-5T17:28:00Z", &epoch));
+  CHECK(!parseIsoUtc("", &epoch));
+  CHECK(!parseIsoUtc(nullptr, &epoch));
 }

@@ -1,6 +1,6 @@
 # FUTT master ↔ display serial API
 
-Firmware 1.5.0. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
+Firmware 1.6.0. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
 
 **Contents**
 1. [Physical link](#1-physical-link)
@@ -21,12 +21,12 @@ Firmware 1.5.0. Reference for the external display's firmware: the physical link
 ## 1. Physical link
 
 - Dedicated hardware UART (UART1), separate from the USB log.
-- **TX (master → display): GPIO42**, **RX (display → master): GPIO41**.
+- **TX (master → display): GPIO48**, **RX (display → master): GPIO47**.
 - 115200 baud, 8N1.
 - Lines end with `\n`; a `\r` before it is ignored.
 - Plain comma-separated text. No checksum (short dedicated cable); every `SET` is acknowledged with its sequence number instead.
 
-GPIO41/42 are the ESP32-S3 JTAG pins. The board's own OLED is on GPIO17/18 and works alongside this UART.
+On the timing PCB these are terminal U3 pin 1 (GPIO48) and pin 2 (GPIO47). On START/SPLIT units GPIO47 is the role jumper; the master is chosen by its MAC and never reads it. The board's own OLED is on GPIO17/18 and works alongside this UART.
 
 ---
 
@@ -97,7 +97,7 @@ See [4](#4-display--master).
 
 ### `VER,<seq>,...` — reply to `GET,<seq>,VERSION`
 ```
-VER,<seq>,FW=1.5.0;PROTO=A2;ROLE=MASTER
+VER,<seq>,FW=1.6.0;PROTO=A2;ROLE=MASTER
 ```
 `PROTO` is the LoRa protocol version (hex). All units must run firmware with the same value.
 
@@ -107,6 +107,12 @@ PEER,<seq>,COUNT=<n>
 PEER,<seq>,MAC=<mac>;ROLE=<START|SPLIT|?>;ONLINE=<0|1>;LASTSEEN=<ms>;FW=<x.y.z|?>;CONFIG=<OK|PENDING>
 ```
 `ROLE` and `FW` come from the unit's answers to the time sync and are `?` until the first one arrives. `CONFIG=OK` means the unit runs exactly the master's client settings ([5](#5-settings)); `PENDING` means it does not yet (it is being updated, or has not answered yet).
+
+### `CLOCK,<seq>,<time>,VALID=<0|1>` — reply to `GET,<seq>,CLOCK`
+```
+CLOCK,<seq>,2026-12-05T17:28:00Z,VALID=1
+```
+The master's DS3231 real-time clock, read when the request arrives, always UTC. `VALID=0` means the clock's oscillator has stopped since it was last set (it lost all power, or was never set): the time is meaningless until a `SET,<seq>,CLOCK,...`. A master without an RTC answers `ACK,<seq>,ERR,no RTC`.
 
 ### `QUE,<n>`
 Pushed whenever the number of racers on course changes (left start, finished, or removed after `EXPECTEDMAXAGE`). Standard timing only.
@@ -123,6 +129,7 @@ Reply to every `SET`. Reasons are short English text, e.g.
 - `must be one of the wired photocell GPIOs`, `must differ from PARALANEB` (etc.)
 - `radio.setOutputPower failed, code=<n>`
 - `expected a non-zero value to trigger a fetch`, `expected 1 to confirm`
+- `expected YYYY-MM-DDTHH:MM:SSZ`, `no RTC`, `RTC write failed`, `RTC read failed`
 
 `GET` with an unknown target is answered with `ACK,<seq>,ERR,unknown GET target`.
 
@@ -151,6 +158,9 @@ Reply: `VER`.
 ### `GET,<seq>,PEERS`
 Reply: `PEER`.
 
+### `GET,<seq>,CLOCK`
+Reply: `CLOCK`, or `ACK,<seq>,ERR,no RTC`.
+
 ### `SET,<seq>,<NAME>,<value>`
 Changes a setting. Reply: `ACK`. Values are checked strictly: `15s`, `1.5.2` or an empty value are rejected instead of being read as a number.
 
@@ -165,6 +175,7 @@ These use the `SET` syntax but trigger an action. They are not settings and neve
 |---|---|
 | `SET,<seq>,OTAMODE,1` | Firmware update over WiFi, see [10](#10-firmware-update-over-wifi-ota). `0` does nothing. |
 | `SET,<seq>,SUPERDEBUGFETCH,1` | Collect the SUPERDEBUG buffers, see [11](#11-superdebug). |
+| `SET,<seq>,CLOCK,<YYYY-MM-DDTHH:MM:SSZ>` | Sets the master's RTC (UTC; the `Z` may be left out) and clears its oscillator-stop flag. `ACK,<seq>,ERR,no RTC` without one. |
 | `SET,<seq>,FACTORYRESET,1` | Erases the master's saved settings and restarts with defaults. Clients keep theirs until the master sends its (default) client settings. |
 
 ---
@@ -256,7 +267,7 @@ Every setting is a row in one table in the firmware (`settings_table.cpp`): the 
 | `SPEEDTIMEOUT` | ms | `10000` | 100–600000 | Discard a measurement when the second gate does not follow within this |
 | `SPEEDCOOLDOWN` | ms | `2000` | 0–600000 | Nothing accepted this long after a measurement |
 
-Photocell pins are `2, 3, 4, 5, 6, 7, 38, 39`. Offer exactly these in a dropdown.
+Photocell pins are `2, 3, 4, 5, 6, 7, 38, 39, 40`. Offer exactly these in a dropdown.
 
 ### SUPERDEBUG
 
@@ -375,7 +386,7 @@ Transfer is slow: about 80 bytes per second, so a full level-1 buffer (around 15
 ```
 Master → RDY,MASTER
 Display → GET,1,VERSION
-Master → VER,1,FW=1.5.0;PROTO=A2;ROLE=MASTER
+Master → VER,1,FW=1.6.0;PROTO=A2;ROLE=MASTER
 Display → GET,2,SETTINGS
 Master → CFG,2,MODE=HYBRID
          ... one line per setting ...
@@ -398,8 +409,8 @@ Master → EVT,17.19 *22
 ```
 Display → GET,3,PEERS
 Master → PEER,3,COUNT=2
-         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.5.0;CONFIG=OK
-         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.5.0;CONFIG=PENDING
+         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.6.0;CONFIG=OK
+         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.6.0;CONFIG=PENDING
 ```
 
 **Shrinking a table that holds more**

@@ -12,6 +12,7 @@ namespace hwcfg {
 static const char* const kMasterMacStr = "70AF09D43BC0";
 
 // START vs SPLIT is chosen with a jumper: floating = START, GND = SPLIT.
+// Not read on the master, where GPIO47 is the display UART's RX.
 static const uint8_t kSplitRolePin = 47;
 
 // PRG/BOOT button. On START/SPLIT it simulates a photocell trigger.
@@ -20,7 +21,7 @@ static const uint32_t kButtonDebounceMs = 200;
 
 // Photocell inputs (falling edge, internal pull-up). GPIO0 is not in the
 // list because it is the PRG button.
-static const uint8_t kPhotocellPins[] = {2, 3, 4, 5, 6, 7, 38, 39};
+static const uint8_t kPhotocellPins[] = {2, 3, 4, 5, 6, 7, 38, 39, 40};
 static const int kNumPhotocellPins = sizeof(kPhotocellPins) / sizeof(kPhotocellPins[0]);
 
 // Heltec WiFi LoRa 32 V3 board wiring.
@@ -47,11 +48,26 @@ static const uint8_t kLoraSpreadingFactor = 7;
 static const uint8_t kLoraCodingRate = 7;
 static const uint8_t kLoraSyncWord = 0x12;
 
-// Dedicated UART to the external display (master only). GPIO41/42 are the
-// JTAG pins, not the OLED pins (the OLED is on 17/18).
-static const uint8_t kDisplayTxPin = 42;
-static const uint8_t kDisplayRxPin = 41;
+// Dedicated UART to the external display (master only), on the timing
+// PCB's terminal U3 (pin 1 = GPIO48, pin 2 = GPIO47). GPIO47 is the SPLIT
+// jumper on the other units; the master's role comes from its MAC, so it
+// never reads the jumper.
+static const uint8_t kDisplayTxPin = 48;
+static const uint8_t kDisplayRxPin = 47;
 static const uint32_t kDisplayBaud = 115200;
+
+// DS3231 real-time clock (master only, optional). Its own I2C bus, separate
+// from the OLED. The module's pull-ups hold GPIO45/46 high at boot; that is
+// fine on boards whose flash voltage is fixed in eFuse (the Heltec V3 is),
+// but GPIO46 high blocks USB download mode: unplug the RTC to flash over
+// USB, or update over WiFi (OTA).
+static const uint8_t kRtcSdaPin = 45;
+static const uint8_t kRtcSclPin = 46;
+static const uint32_t kRtcI2cHz = 100000;
+// How often the master re-reads the RTC and logs the time.
+static const uint32_t kRtcLogIntervalMs = 60000;
+// The RTC keeps UTC; this POSIX TZ string is only for the time on the OLED.
+static const char* const kTimeZone = "CET-1CEST,M3.5.0,M10.5.0/3";
 
 // Only BLE advertisements with this manufacturer company ID are treated as
 // race tags. Our tags send 0xFFFF; if another device with the same ID ever

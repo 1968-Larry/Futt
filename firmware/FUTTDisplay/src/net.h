@@ -15,3 +15,8 @@ void netTick();
 
 bool netConnected();
 String netAddress();  // own IP, or the access point's IP
+
+// True once NTP has set the clock since boot.
+bool netTimeFromNtp();
+// True once after each completed NTP sync (the first, then about hourly).
+bool netTakeNtpSync();

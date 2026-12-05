@@ -11,7 +11,8 @@ BUILD := build/$(STD)
 CXXFLAGS := -std=$(STD) -Wall -Wextra -Werror -Wshadow -O1 -g -I$(SRC_DIR) -I.
 
 FIRMWARE_SRCS := text_format.cpp crc32.cpp protocol.cpp seq_tracker.cpp race_data.cpp \
-                 identity.cpp para_engine.cpp speed_engine.cpp settings.cpp settings_table.cpp
+                 identity.cpp para_engine.cpp speed_engine.cpp settings.cpp settings_table.cpp \
+                 civil_time.cpp
 TEST_SRCS := test_main.cpp test_hooks_stub.cpp test_basics.cpp test_race.cpp \
              test_engines.cpp test_settings.cpp
 

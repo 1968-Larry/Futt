@@ -43,6 +43,8 @@ static const char* catTag(LogCat cat) {
       return "SPEED";
     case LogCat::SuperDebug:
       return "SUPERDEBUG";
+    case LogCat::Clock:
+      return "CLOCK";
   }
   return "LOG";
 }

@@ -16,9 +16,10 @@ Besides standard timing the master has a **paraslalom** mode and a **speed** mod
 ## Hardware
 
 - Heltec WiFi LoRa 32 V3 (ESP32-S3 + SX1262) per unit.
-- Photocells on GPIO 2, 3, 4, 5, 6, 7, 38 or 39 (falling edge, internal pull-up). The PRG button works as a test photocell on START/SPLIT.
+- Photocells on GPIO 2, 3, 4, 5, 6, 7, 38, 39 or 40 (falling edge, internal pull-up). The PRG button works as a test photocell on START/SPLIT.
 - iBeacon tags with company ID `0xFFFF` (one per racer). The tag's minor number is the racer number shown on the display.
-- MASTER only: external display on UART1, TX GPIO42 / RX GPIO41, 115200 baud.
+- MASTER only: external display on UART1, TX GPIO48 / RX GPIO47, 115200 baud (terminal U3 pins 1 and 2 on the timing PCB). GPIO47 is the SPLIT jumper only on the other units.
+- MASTER only, optional: DS3231 real-time clock, SDA GPIO45 / SCL GPIO46, powered from 3.3 V. It keeps UTC; the master logs the time every minute and shows the local time on its OLED. The display sets it from NTP, or reads it when it has no WiFi. Use a non-rechargeable CR2032 only after removing the module's charging diode or resistor. GPIO46 is a strapping pin: with the module plugged in the board cannot enter USB download mode, so unplug it to flash over USB (OTA works as usual).
 - Results display (optional): Adafruit Matrix Portal S3 with a 64x32 HUB75 LED panel, running `firmware/FUTTDisplay` – see [docs/display-unit.md](docs/display-unit.md). It stores every result, uploads to Google Sheets and has a web page for all master settings. Any other device that speaks [docs/display-api.md](docs/display-api.md) works too.
 
 ### Choosing the role
@@ -99,15 +100,16 @@ tools/check.sh             runs all of the above
 | `finish_station`, `identity`, `race_data` | MASTER: queue, matching, results, personal bests |
 | `special_modes`, `para_engine`, `speed_engine` | Paraslalom and speed |
 | `display_link` | Serial protocol to the display |
+| `rtc`, `civil_time` | MASTER: optional DS3231 clock; UTC date and ISO text |
 | `oled`, `logging`, `superdebug`, `ota` | Board OLED, logging, cross-unit debug buffer, WiFi update |
 
-`identity`, `race_data`, `para_engine`, `speed_engine`, `settings`, `protocol` and `seq_tracker` have no hardware dependencies and are unit tested.
+`identity`, `race_data`, `para_engine`, `speed_engine`, `settings`, `protocol`, `seq_tracker` and `civil_time` have no hardware dependencies and are unit tested.
 
 ### Display firmware modules
 
 | Module | Purpose |
 |---|---|
-| `master_link` | Serial link to the master: paced sending, settings sync, status and results in |
+| `master_link` | Serial link to the master: paced sending, settings sync, clock, status and results in |
 | `master_settings` | The master's settings as kept by the display (names, groups, choices, saved values) |
 | `evt_parse`, `split_pairer` | Classifying result lines; attaching the split to its finish |
 | `results` | Result file, CSV, Google Sheets upload |

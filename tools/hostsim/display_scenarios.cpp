@@ -259,6 +259,22 @@ int main(int argc, char** argv) {
   EXPECT(sentLineMatching(out, "GET,", ",VERSION"));
   EXPECT(sentLineMatching(out, "GET,", ",SETTINGS"));
 
+  // Clock: without NTP the display asks the master for its time; after an
+  // NTP sync it sets the master's RTC instead.
+  m = outMark();
+  runFor(2100);
+  EXPECT(sentLineMatching(sentSince(m), "GET,", ",CLOCK"));
+  fromMaster("CLOCK,5,2000-01-01T00:00:00Z,VALID=0");  // not set: ignored
+  m = outMark();
+  sim::ntpSyncPending = true;
+  runFor(100);
+  bool clockSet = false;
+  for (const std::string& l : sentSince(m)) {
+    if (l.compare(0, 4, "SET,") == 0 && contains(l, ",CLOCK,20") && l.back() == 'Z')
+      clockSet = true;
+  }
+  EXPECT(clockSet);
+
   // Restart from the web page, after the reply has gone out.
   EXPECT(gLastWebServer->request("/restart", {}));
   EXPECT(gLastWebServer->status == 200 && !sim::restarted);

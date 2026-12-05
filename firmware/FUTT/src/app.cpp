@@ -4,19 +4,20 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../hw_config.h"
 #include "ble_scan.h"
 #include "board.h"
 #include "config_sync.h"
 #include "device.h"
 #include "display_link.h"
 #include "finish_station.h"
-#include "../hw_config.h"
 #include "io.h"
 #include "logging.h"
 #include "oled.h"
 #include "peers.h"
 #include "persist.h"
 #include "radio_link.h"
+#include "rtc.h"
 #include "settings.h"
 #include "settings_table.h"
 #include "special_modes.h"
@@ -217,8 +218,7 @@ void appSetup() {
   hwReadMac(gDevice.mac);
   macToStr(gDevice.mac, gDevice.id);
   macFromStr(hwcfg::kMasterMacStr, gDevice.masterMac);
-  bool jumperOnMaster = false;
-  gDevice.role = ioDetectRole(gDevice.mac, gDevice.masterMac, &jumperOnMaster);
+  gDevice.role = ioDetectRole(gDevice.mac, gDevice.masterMac);
 
   // The boot banner always goes to USB so every unit can be identified.
   Serial.println("========================================");
@@ -227,12 +227,9 @@ void appSetup() {
   Serial.printf("ROLE: %s\n", roleName(gDevice.role));
   Serial.println("========================================");
 
-  if (isMaster()) displayLinkInit();
-  if (jumperOnMaster) {
-    logMsg(LogCat::System,
-           "WARNING: this is the master but the SPLIT jumper (GPIO%u) is also grounded - "
-           "running as master",
-           hwcfg::kSplitRolePin);
+  if (isMaster()) {
+    displayLinkInit();
+    rtcInit();
   }
 
   persistLoad();
@@ -286,6 +283,7 @@ void appLoop() {
     finishTick(millis());
     specialTick(timeNow());
     displayLinkTick();
+    rtcTick(millis());
   } else {
     startStationTick(millis());
   }

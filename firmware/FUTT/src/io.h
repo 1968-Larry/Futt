@@ -8,8 +8,8 @@
 #include "race_types.h"
 
 // Master by MAC, otherwise SPLIT if the role jumper is grounded, else
-// START. *jumperOnMaster is set when the master also has the jumper.
-Role ioDetectRole(const uint8_t* mac, const uint8_t* masterMac, bool* jumperOnMaster);
+// START. The master never reads the jumper pin (it is its display RX).
+Role ioDetectRole(const uint8_t* mac, const uint8_t* masterMac);
 
 void ioInit();
 
