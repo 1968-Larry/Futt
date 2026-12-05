@@ -590,9 +590,10 @@ static void scenarioSplit() {
 // ---------- Setup portal ----------
 
 // Boots with PRG pressed, submits the portal form and expects a restart.
-static bool bootIntoPortal(const char* role, const char* master, const char* password = "") {
+static bool bootIntoPortal(const char* role, const char* master, const char* password = "",
+                           const char* clock = "") {
   sim::setPinLevel(0, LOW);
-  sim::portalValues = {{"role", role}, {"master", master}, {"syspw", password}};
+  sim::portalValues = {{"role", role}, {"master", master}, {"syspw", password}, {"clock", clock}};
   sim::portalSubmit = true;
   sim::restarted = false;
   bool threw = false;
@@ -628,7 +629,18 @@ static void scenarioSetup() {
 
   // MASTER on a unit that is not the hw_config master; an empty master ID
   // clears it so it is learned again.
-  EXPECT(bootIntoPortal("MASTER", "", "club-a"));
+  // With a DS3231: a bad clock text saves nothing, a good one sets the clock.
+  sim::rtcAttached = true;
+  memset(sim::rtcRegs, 0, sizeof(sim::rtcRegs));
+  sim::rtcRegs[0x0F] = 0x88;  // stopped, never set
+  EXPECT(bootIntoPortal("MASTER", "", "club-a", "tomorrow"));
+  unitSetupLoad();
+  EXPECT(unitSetupRoleChoice() == RoleChoice::Split);
+  EXPECT(sim::rtcRegs[0x0F] == 0x88);
+  EXPECT(bootIntoPortal("MASTER", "", "club-a", "2026-12-05T19:37:00Z"));
+  const uint8_t expectRegs[7] = {0x00, 0x37, 0x19, 6, 0x05, 0x12, 0x26};
+  EXPECT(memcmp(sim::rtcRegs, expectRegs, sizeof(expectRegs)) == 0);
+  EXPECT(sim::rtcRegs[0x0F] == 0x08);
   unitSetupLoad();
   EXPECT(unitSetupRoleChoice() == RoleChoice::Master);
   EXPECT(!unitSetupMasterId(id));

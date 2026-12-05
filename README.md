@@ -19,7 +19,7 @@ Besides standard timing the master has a **paraslalom** mode and a **speed** mod
 - Photocells on GPIO 2, 3, 4, 5, 6, 7, 38, 39 or 40 (falling edge, internal pull-up). The PRG button works as a test photocell on START/SPLIT.
 - iBeacon tags with company ID `0xFFFF` (one per racer). The tag's minor number is the racer number shown on the display.
 - MASTER only: external display on UART1, TX GPIO48 / RX GPIO47, 115200 baud (terminal U3 pins 1 and 2 on the timing PCB). GPIO47 is the SPLIT jumper only on the other units.
-- MASTER only, optional: DS3231 real-time clock, SDA GPIO45 / SCL GPIO46, powered from 3.3 V. It keeps UTC; the master logs the time every minute and shows the local time on its OLED. The display sets it from NTP, or reads it when it has no WiFi. Use a non-rechargeable CR2032 only after removing the module's charging diode or resistor. GPIO46 is a strapping pin: with the module plugged in the board cannot enter USB download mode, so unplug it to flash over USB (OTA works as usual).
+- MASTER only, optional: DS3231 real-time clock, SDA GPIO45 / SCL GPIO46, powered from 3.3 V. It keeps UTC; the master logs the time every minute and shows the local time on its OLED. The display sets it from NTP, or reads it when it has no WiFi; without a display, set it from a phone in the setup portal. Use a non-rechargeable CR2032 only after removing the module's charging diode or resistor. GPIO46 is a strapping pin: with the module plugged in the board cannot enter USB download mode, so unplug it to flash over USB (OTA works as usual).
 - Results display (optional): Adafruit Matrix Portal S3 with a 64x32 HUB75 LED panel, running `firmware/FUTTDisplay` – see [docs/display-unit.md](docs/display-unit.md). It stores every result, uploads to Google Sheets and has a web page for all master settings. Any other device that speaks [docs/display-api.md](docs/display-api.md) works too.
 
 ### Choosing the role
@@ -28,7 +28,7 @@ Each unit is set up once over WiFi:
 
 1. Power the unit on. While the OLED shows **Press PRG for setup** (about 1.5 s), press PRG. Do not hold PRG while power is applied: that starts the ESP32's USB download mode instead.
 2. Join the WiFi **FUTT-Setup-xxxx** (the last four characters of the unit's ID) and open http://192.168.4.1, then **Setup**.
-3. Fill in **Role** (`AUTO`, `MASTER`, `START` or `SPLIT`), on START/SPLIT optionally **Master ID**, and the **System password**, the same on every unit of your system. Save; the unit restarts with the new role. Without a save the portal closes after 10 minutes and the unit restarts unchanged.
+3. Fill in **Role** (`AUTO`, `MASTER`, `START` or `SPLIT`), on START/SPLIT optionally **Master ID**, and the **System password**, the same on every unit of your system. On a unit with a DS3231, the **Clock** field follows the phone's clock (UTC) and is written to the RTC on Save – handy without a display; clear the field to leave the clock alone. Save; the unit restarts with the new role. Without a save the portal closes after 10 minutes and the unit restarts unchanged.
 
 The system password keys a check on every LoRa frame, so units ignore other FUTT systems nearby (see [docs/lora-protocol.md](docs/lora-protocol.md)). Each unit shows its **system key** (4 hex digits, derived from the password) at boot: all units of one system must show the same. Without a password set, the default is used and the key is marked `(default)`.
 

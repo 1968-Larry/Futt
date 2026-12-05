@@ -10,9 +10,11 @@
 
 #include "../hw_config.h"
 #include "board.h"
+#include "civil_time.h"
 #include "device.h"
 #include "logging.h"
 #include "protocol.h"
+#include "rtc.h"
 #include "text_format.h"
 
 static const char* kNamespace = "futtunit";
@@ -153,11 +155,28 @@ static void runPortal() {
   WiFiManagerParameter masterParam("master", "Master ID", gMasterSet, 12);
   WiFiManagerParameter passwordParam("syspw", "System password", gPassword, (int)kMaxPassword);
 
+  // DS3231 present: offer to set it from the phone's clock. The script
+  // keeps the field at the browser's UTC time and refreshes it on Save;
+  // clearing the field leaves the clock alone.
+  rtcInit();
+  WiFiManagerParameter clockParam("clock", "Clock (UTC, from this phone; empty = leave as is)", "",
+                                  20);
+  WiFiManagerParameter clockScript(
+      "<script>(function(){function t(){var c=document.getElementById('clock');"
+      "if(c&&c.dataset.off!=='1')c.value=new Date().toISOString().slice(0,19)+'Z';}"
+      "document.addEventListener('DOMContentLoaded',function(){var c=document.getElementById("
+      "'clock');if(!c)return;c.addEventListener('input',function(){c.dataset.off='1';});t();"
+      "setInterval(t,1000);var f=c.form;if(f)f.addEventListener('submit',t);});})();</script>");
+
   WiFiManager wm;
   wm.addParameter(&infoParam);
   wm.addParameter(&roleParam);
   wm.addParameter(&masterParam);
   wm.addParameter(&passwordParam);
+  if (rtcPresent()) {
+    wm.addParameter(&clockParam);
+    wm.addParameter(&clockScript);
+  }
   bool saved = false;
   wm.setSaveParamsCallback([&saved]() { saved = true; });
   std::vector<const char*> menu = {"param", "info", "exit"};
@@ -172,8 +191,20 @@ static void runPortal() {
     if (saved) {
       saved = false;
       char err[48];
-      if (saveFromPortal(roleParam.getValue(), masterParam.getValue(), passwordParam.getValue(),
-                         err, sizeof(err))) {
+      const char* clockText = rtcPresent() ? clockParam.getValue() : "";
+      uint32_t clockEpoch = 0;
+      bool setClock = clockText[0] != '\0';
+      if (setClock && !parseIsoUtc(clockText, &clockEpoch)) {
+        snprintf(err, sizeof(err), "Bad clock: %s", clockText);
+      } else if (saveFromPortal(roleParam.getValue(), masterParam.getValue(),
+                                passwordParam.getValue(), err, sizeof(err))) {
+        if (setClock) {
+          if (rtcSet(clockEpoch)) {
+            logMsg(LogCat::Clock, "Clock set from the setup page: %s", clockText);
+          } else {
+            logMsg(LogCat::Clock, "ERROR: setting the clock failed");
+          }
+        }
         showLines("SETUP SAVED", "", "Restarting...", "", idLine);
         delay(1500);  // let the page answer first
         hwRestart();
