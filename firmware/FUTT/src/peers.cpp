@@ -119,6 +119,7 @@ int peersOnlineCount() {
 }
 
 bool peersMasterOnline() {
+  if (!gDevice.masterKnown) return false;
   for (int i = 0; i < gPeers.count(); i++) {
     if (macEquals(gPeers[i].mac, gDevice.masterMac)) return gPeers[i].online;
   }

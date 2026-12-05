@@ -1,13 +1,16 @@
 #pragma once
 // LoRa frame format shared by all units.
 //
-// Every frame is: header (10 bytes) + body (fixed per frame type) + CRC-32
-// (4 bytes, over header and body). There are exactly two frame lengths:
+// Every frame is: header (10 bytes) + body (fixed per frame type) + check
+// (4 bytes over header and body: the first bytes of HMAC-SHA256 keyed with
+// the system password). There are exactly two frame lengths:
 //   short frame: 22 bytes (8-byte body)   ~92 ms airtime
 //   long frame:  33 bytes (19-byte body)  ~121 ms airtime
 // Each frame type always uses the same length, and the receiver rejects a
 // frame whose length does not match its type. The radio's own CRC-16 is
-// also enabled, so a frame is checked twice.
+// also enabled, so a frame that fails the check is almost never a damaged
+// one: it comes from another FUTT system, or from a unit with a different
+// system password. Units only talk to units with the same password.
 //
 // Sequence numbers: only reliable frames (Crossing, LogChunk) carry a
 // non-zero seq, from a per-device counter that skips 0. The receiver uses
@@ -29,11 +32,14 @@ enum class FrameType : uint8_t {
 };
 
 static const size_t kFrameHeaderSize = 10;
-static const size_t kFrameCrcSize = 4;
+static const size_t kFrameCheckSize = 4;
+
+// Used until a system password is set in the setup portal.
+static const char* const kDefaultSystemPassword = "FUTT";
 static const size_t kShortBodySize = 8;
 static const size_t kLongBodySize = 19;
-static const size_t kShortFrameSize = kFrameHeaderSize + kShortBodySize + kFrameCrcSize;  // 22
-static const size_t kLongFrameSize = kFrameHeaderSize + kLongBodySize + kFrameCrcSize;    // 33
+static const size_t kShortFrameSize = kFrameHeaderSize + kShortBodySize + kFrameCheckSize;  // 22
+static const size_t kLongFrameSize = kFrameHeaderSize + kLongBodySize + kFrameCheckSize;    // 33
 static const size_t kMaxFrameSize = kLongFrameSize;
 
 #pragma pack(push, 1)
@@ -127,7 +133,14 @@ static_assert(sizeof(LogChunkBody) == kLongBodySize, "log chunk body size");
 // Body size of a frame type, or 0 if the type is unknown.
 size_t frameBodySize(uint8_t type);
 
-// Builds a complete frame (header + body + CRC) into out. body may be
+// Sets the key for the frame check (call once at boot). Until then the
+// default password is used.
+void frameSetPassword(const char* password);
+// Two bytes derived from the key, shown at boot and on the setup page so
+// units can be compared without showing the password.
+uint16_t frameKeyFingerprint();
+
+// Builds a complete frame (header + body + check) into out. body may be
 // shorter than the type's body size; the rest is zero-filled. Returns the
 // frame length, or 0 if the type is unknown or out is too small.
 size_t encodeFrame(FrameType type, const uint8_t* src, uint16_t seq, const void* body,
@@ -139,7 +152,7 @@ enum class DecodeResult : uint8_t {
   OldFirmware,    // looks like a frame from firmware before 1.5
   OtherProtocol,  // some other protocol version
   UnknownType,
-  BadCrc,
+  BadCheck,  // damaged, or another system / another system password
 };
 
 struct DecodedFrame {

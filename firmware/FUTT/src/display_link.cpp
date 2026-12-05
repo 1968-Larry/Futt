@@ -5,16 +5,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../hw_config.h"
 #include "app.h"
 #include "board.h"
+#include "civil_time.h"
 #include "config_sync.h"
 #include "device.h"
 #include "finish_station.h"
-#include "../hw_config.h"
 #include "logging.h"
 #include "ota.h"
 #include "peers.h"
 #include "persist.h"
+#include "rtc.h"
 #include "settings.h"
 #include "superdebug.h"
 #include "text_format.h"
@@ -195,6 +197,51 @@ static void replyPeers(unsigned seq) {
   }
 }
 
+// GET,<seq>,CLOCK: the RTC read now, not the carried-forward time.
+static void replyClock(unsigned seq) {
+  uint32_t epoch;
+  if (!rtcPresent()) {
+    ackErr(seq, "no RTC");
+    return;
+  }
+  if (!rtcReadNow(&epoch)) {
+    ackErr(seq, "RTC read failed");
+    return;
+  }
+  char iso[24];
+  formatIsoUtc(epoch, iso, sizeof(iso));
+  char out[64];
+  snprintf(out, sizeof(out), "CLOCK,%u,%s,VALID=%d", seq, iso, rtcValid() ? 1 : 0);
+  sendLine(out);
+}
+
+// SET,<seq>,CLOCK,<YYYY-MM-DDTHH:MM:SSZ>
+static void setClock(unsigned seq, const char* value) {
+  uint32_t epoch;
+  if (!parseIsoUtc(value, &epoch)) {
+    ackErr(seq, "expected YYYY-MM-DDTHH:MM:SSZ");
+    return;
+  }
+  if (!rtcPresent()) {
+    ackErr(seq, "no RTC");
+    return;
+  }
+  uint32_t before = 0;
+  bool wasValid = rtcValid() && rtcNow(&before);
+  if (!rtcSet(epoch)) {
+    ackErr(seq, "RTC write failed");
+    logMsg(LogCat::Clock, "SET CLOCK %s: write failed", value);
+    return;
+  }
+  ackOk(seq);
+  if (wasValid) {
+    logMsg(LogCat::Clock, "Clock set to %s (was off by %ld s)", value,
+           (long)((int64_t)before - (int64_t)epoch));
+  } else {
+    logMsg(LogCat::Clock, "Clock set to %s (was not set)", value);
+  }
+}
+
 // ---------- SET ----------
 
 // Commands that look like settings on the wire but trigger an action.
@@ -218,6 +265,10 @@ static bool handleTrigger(unsigned seq, const char* name, const char* value) {
     ackOk(seq);
     logMsg(LogCat::Display, "SET SUPERDEBUGFETCH = %s", value);
     superDebugStartFetch();
+    return true;
+  }
+  if (strcmp(name, "CLOCK") == 0) {
+    setClock(seq, value);
     return true;
   }
   if (strcmp(name, "FACTORYRESET") == 0) {
@@ -293,6 +344,8 @@ static void parseLine(char* line) {
       replyVersion(seq);
     } else if (strcmp(what, "PEERS") == 0) {
       replyPeers(seq);
+    } else if (strcmp(what, "CLOCK") == 0) {
+      replyClock(seq);
     } else {
       ackErr(seq, "unknown GET target");
     }

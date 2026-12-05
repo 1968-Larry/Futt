@@ -8,6 +8,7 @@
 #include "device.h"
 #include "peers.h"
 #include "radio_link.h"
+#include "rtc.h"
 #include "settings_table.h"
 #include "text_format.h"
 #include "time_sync.h"
@@ -29,7 +30,14 @@ static void buildLines(char lines[kLines][kLineLen]) {
   snprintf(lines[0], kLineLen, "ID: %s V:%s", gDevice.id + 6, FW_VERSION_STRING);
 
   if (isMaster()) {
-    snprintf(lines[1], kLineLen, "Role: MASTER");
+    char clock[12];
+    if (rtcLocalHms(clock, sizeof(clock))) {
+      snprintf(lines[1], kLineLen, "Role: MASTER  %s", clock);
+    } else if (rtcPresent()) {
+      snprintf(lines[1], kLineLen, "Role: MASTER  --:--:--");
+    } else {
+      snprintf(lines[1], kLineLen, "Role: MASTER");
+    }
     snprintf(lines[2], kLineLen, "Clients online: %d", peersOnlineCount());
   } else {
     const char* cfgState = !timeMasterEverHeard()     ? ""

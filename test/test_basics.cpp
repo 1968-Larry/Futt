@@ -1,10 +1,13 @@
-// Formatting, CRC, frame encoding and sequence tracking.
+// Formatting, calendar time, CRC, frame encoding and sequence tracking.
 
+#include "civil_time.h"
 #include "crc32.h"
 #include "protocol.h"
 #include "seq_tracker.h"
+#include "sha256.h"
 #include "test_main.h"
 #include "text_format.h"
+#include "unit_role.h"
 #include "version.h"
 
 TEST(format_race_time) {
@@ -127,7 +130,7 @@ TEST(frame_rejects_corruption) {
   DecodedFrame frame;
 
   buf[12] ^= 0x01;
-  CHECK(decodeFrame(buf, len, &frame) == DecodeResult::BadCrc);
+  CHECK(decodeFrame(buf, len, &frame) == DecodeResult::BadCheck);
   buf[12] ^= 0x01;
 
   // Right size for the long format, but an Ack must be short.
@@ -194,4 +197,116 @@ TEST(format_tag_id) {
   CHECK_STR(buf, "0001:0016 (#22)");
   formatTagId(0, 0, buf, sizeof(buf));
   CHECK_STR(buf, "no tag");
+}
+
+TEST(civil_time_round_trip) {
+  char iso[24];
+  formatIsoUtc(0, iso, sizeof(iso));
+  CHECK_STR(iso, "1970-01-01T00:00:00Z");
+
+  uint32_t epoch = 0;
+  CHECK(parseIsoUtc("2026-12-05T17:28:00Z", &epoch));
+  CHECK_EQ(epoch, 1796491680UL);
+  formatIsoUtc(epoch, iso, sizeof(iso));
+  CHECK_STR(iso, "2026-12-05T17:28:00Z");
+  CHECK_EQ(civilWeekday(epoch), 6);  // Saturday
+
+  CHECK(parseIsoUtc("2000-01-01T00:00:00", &epoch));  // Z is optional
+  CHECK_EQ(epoch, 946684800UL);
+  CHECK_EQ(civilWeekday(epoch), 6);
+  CHECK(parseIsoUtc("2028-02-29T23:59:59Z", &epoch));  // leap day
+  formatIsoUtc(epoch, iso, sizeof(iso));
+  CHECK_STR(iso, "2028-02-29T23:59:59Z");
+  CHECK(parseIsoUtc("2099-12-31T23:59:59Z", &epoch));
+  formatIsoUtc(epoch, iso, sizeof(iso));
+  CHECK_STR(iso, "2099-12-31T23:59:59Z");
+
+  // Every day of 2000..2099 survives the round trip.
+  for (uint32_t day = 10957; day < 47482; day++) {
+    CivilTime t = civilFromEpoch(day * 86400UL + 3661);
+    CHECK(civilIsValid(t));
+    CHECK_EQ(civilToEpoch(t), day * 86400UL + 3661);
+  }
+}
+
+TEST(civil_time_rejects_bad_text) {
+  uint32_t epoch = 0;
+  CHECK(!parseIsoUtc("2026-02-29T00:00:00Z", &epoch));  // not a leap year
+  CHECK(!parseIsoUtc("1999-12-31T23:59:59Z", &epoch));
+  CHECK(!parseIsoUtc("2026-12-05 17:28:00", &epoch));
+  CHECK(!parseIsoUtc("2026-12-05T24:00:00Z", &epoch));
+  CHECK(!parseIsoUtc("2026-12-05T17:28:00+01:00", &epoch));
+  CHECK(!parseIsoUtc("2026-12-05T17:28:00ZZ", &epoch));
+  CHECK(!parseIsoUtc("2026-12-5T17:28:00Z", &epoch));
+  CHECK(!parseIsoUtc("", &epoch));
+  CHECK(!parseIsoUtc(nullptr, &epoch));
+}
+
+TEST(role_choice_parse_and_resolve) {
+  RoleChoice c = RoleChoice::Auto;
+  CHECK(parseRoleChoice("master", &c) && c == RoleChoice::Master);
+  CHECK(parseRoleChoice("  Split ", &c) && c == RoleChoice::Split);
+  CHECK(parseRoleChoice("START", &c) && c == RoleChoice::Start);
+  CHECK(parseRoleChoice("auto", &c) && c == RoleChoice::Auto);
+  CHECK(!parseRoleChoice("", &c));
+  CHECK(!parseRoleChoice("finish", &c));
+  CHECK(!parseRoleChoice("start split", &c));
+  CHECK(!parseRoleChoice("masterful", &c));
+  CHECK(!parseRoleChoice(nullptr, &c));
+  CHECK_STR(roleChoiceName(RoleChoice::Split), "SPLIT");
+
+  // AUTO keeps the old behaviour: MAC first, then the jumper.
+  CHECK(resolveRole(RoleChoice::Auto, true, true) == Role::Finish);
+  CHECK(resolveRole(RoleChoice::Auto, false, true) == Role::Split);
+  CHECK(resolveRole(RoleChoice::Auto, false, false) == Role::Start);
+  // A chosen role wins over both.
+  CHECK(resolveRole(RoleChoice::Start, true, true) == Role::Start);
+  CHECK(resolveRole(RoleChoice::Master, false, true) == Role::Finish);
+  CHECK(resolveRole(RoleChoice::Split, false, false) == Role::Split);
+}
+
+static void toHex(const uint8_t* data, size_t len, char* out) {
+  for (size_t i = 0; i < len; i++) sprintf(out + 2 * i, "%02x", data[i]);
+}
+
+TEST(sha256_and_hmac_known_values) {
+  uint8_t d[32];
+  char hex[65];
+  sha256((const uint8_t*)"abc", 3, d);
+  toHex(d, 32, hex);
+  CHECK_STR(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  const char* two = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";  // 2 blocks
+  sha256((const uint8_t*)two, strlen(two), d);
+  toHex(d, 32, hex);
+  CHECK_STR(hex, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+
+  // RFC 4231 test case 2
+  HmacKey key;
+  hmacSha256Init(&key, (const uint8_t*)"Jefe", 4);
+  const char* msg = "what do ya want for nothing?";
+  hmacSha256(key, (const uint8_t*)msg, strlen(msg), d);
+  toHex(d, 32, hex);
+  CHECK_STR(hex, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+}
+
+TEST(frame_check_depends_on_system_password) {
+  AckBody body;
+  memcpy(body.target, kSrc, 6);
+  body.ackedSeq = 7;
+  uint8_t buf[kMaxFrameSize];
+  DecodedFrame frame;
+
+  frameSetPassword("club-a");
+  uint16_t fingerprintA = frameKeyFingerprint();
+  size_t len = encodeFrame(FrameType::Ack, kSrc, 0, &body, sizeof(body), buf, sizeof(buf));
+  CHECK(decodeFrame(buf, len, &frame) == DecodeResult::Ok);
+
+  frameSetPassword("club-b");
+  CHECK(frameKeyFingerprint() != fingerprintA);
+  CHECK(decodeFrame(buf, len, &frame) == DecodeResult::BadCheck);
+
+  frameSetPassword("club-a");
+  CHECK(frameKeyFingerprint() == fingerprintA);
+  CHECK(decodeFrame(buf, len, &frame) == DecodeResult::Ok);
+  frameSetPassword(kDefaultSystemPassword);  // leave the default for other tests
 }

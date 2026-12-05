@@ -35,16 +35,14 @@ static void IRAM_ATTR onPhotocell(void* arg) {
   gCellFlag[index] = true;
 }
 
-Role ioDetectRole(const uint8_t* mac, const uint8_t* masterMac, bool* jumperOnMaster) {
-  pinMode(hwcfg::kSplitRolePin, INPUT_PULLUP);
-  delay(5);  // let the pull-up settle
-  bool jumper = digitalRead(hwcfg::kSplitRolePin) == LOW;
-  *jumperOnMaster = false;
-  if (macEquals(mac, masterMac)) {
-    *jumperOnMaster = jumper;
-    return Role::Finish;
+Role ioDetectRole(RoleChoice choice, bool macIsDefaultMaster) {
+  bool jumper = false;
+  if (choice == RoleChoice::Auto && !macIsDefaultMaster) {
+    pinMode(hwcfg::kSplitRolePin, INPUT_PULLUP);
+    delay(5);  // let the pull-up settle
+    jumper = digitalRead(hwcfg::kSplitRolePin) == LOW;
   }
-  return jumper ? Role::Split : Role::Start;
+  return resolveRole(choice, macIsDefaultMaster, jumper);
 }
 
 void ioInit() {

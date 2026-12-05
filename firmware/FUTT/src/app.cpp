@@ -4,19 +4,21 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../hw_config.h"
 #include "ble_scan.h"
 #include "board.h"
 #include "config_sync.h"
 #include "device.h"
 #include "display_link.h"
 #include "finish_station.h"
-#include "../hw_config.h"
 #include "io.h"
 #include "logging.h"
 #include "oled.h"
 #include "peers.h"
 #include "persist.h"
+#include "protocol.h"
 #include "radio_link.h"
+#include "rtc.h"
 #include "settings.h"
 #include "settings_table.h"
 #include "special_modes.h"
@@ -24,6 +26,7 @@
 #include "superdebug.h"
 #include "text_format.h"
 #include "time_sync.h"
+#include "unit_setup.h"
 #include "version.h"
 
 DeviceInfo gDevice;
@@ -136,6 +139,17 @@ static void onFrame(const DecodedFrame& frame, const RxMeta& meta) {
         logRx(frame, meta, "SyncRequest");
         timeSyncOnRequest(now);
         break;
+      case FrameType::TimeSync: {
+        // Only masters send time syncs: two are running.
+        char mac[13];
+        macToStr(frame.header.src, mac);
+        logMsg(LogCat::TimeSync,
+               "WARNING: another master (%s) is sending time syncs - only one may run", mac);
+        char line[32];
+        snprintf(line, sizeof(line), "2nd MASTER %s", mac + 6);
+        oledSetLastEvent(line);
+        break;
+      }
       case FrameType::LogChunk: {
         LogChunkBody body;
         memcpy(&body, frame.body, sizeof(body));
@@ -150,7 +164,12 @@ static void onFrame(const DecodedFrame& frame, const RxMeta& meta) {
     return;
   }
 
-  // Client
+  // Client. Settings and dump requests count only from this unit's own
+  // master (time syncs are checked in time_sync).
+  bool fromOwnMaster = gDevice.masterKnown && macEquals(frame.header.src, gDevice.masterMac);
+  if ((type == FrameType::ConfigValues || type == FrameType::DumpRequest) && !fromOwnMaster) {
+    return;
+  }
   switch (type) {
     case FrameType::TimeSync:
       logRx(frame, meta, "TimeSync");
@@ -216,23 +235,43 @@ void appSetup() {
 
   hwReadMac(gDevice.mac);
   macToStr(gDevice.mac, gDevice.id);
-  macFromStr(hwcfg::kMasterMacStr, gDevice.masterMac);
-  bool jumperOnMaster = false;
-  gDevice.role = ioDetectRole(gDevice.mac, gDevice.masterMac, &jumperOnMaster);
+  unitSetupLoad();
+  frameSetPassword(unitSetupSystemPassword());
+  unitSetupBootWindow();  // may run the setup portal and restart
+
+  uint8_t defaultMaster[6];
+  macFromStr(hwcfg::kMasterMacStr, defaultMaster);
+  RoleChoice choice = unitSetupRoleChoice();
+  gDevice.role = ioDetectRole(choice, macEquals(gDevice.mac, defaultMaster));
+  if (gDevice.role == Role::Finish) {
+    memcpy(gDevice.masterMac, gDevice.mac, 6);
+    gDevice.masterKnown = true;
+  } else {
+    gDevice.masterKnown = unitSetupMasterId(gDevice.masterMac);
+  }
 
   // The boot banner always goes to USB so every unit can be identified.
   Serial.println("========================================");
   Serial.printf("FUTT - Free Universal Training Timer %s\n", FW_VERSION_STRING);
   Serial.printf("My ID: %s\n", gDevice.id);
-  Serial.printf("ROLE: %s\n", roleName(gDevice.role));
+  Serial.printf("ROLE: %s (setup: %s)\n", roleName(gDevice.role), roleChoiceName(choice));
+  Serial.printf("SYSTEM KEY: %04X%s\n", frameKeyFingerprint(),
+                unitSetupHasOwnPassword() ? "" : " (default password - set one in setup)");
+  if (!isMaster()) {
+    char master[13];
+    macToStr(gDevice.masterMac, master);
+    if (!gDevice.masterKnown) {
+      Serial.println("MASTER: not known yet - learned from the first time sync");
+    } else {
+      Serial.printf("MASTER: %s (%s)\n", master,
+                    unitSetupMasterIsLearned() ? "learned" : "set in setup");
+    }
+  }
   Serial.println("========================================");
 
-  if (isMaster()) displayLinkInit();
-  if (jumperOnMaster) {
-    logMsg(LogCat::System,
-           "WARNING: this is the master but the SPLIT jumper (GPIO%u) is also grounded - "
-           "running as master",
-           hwcfg::kSplitRolePin);
+  if (isMaster()) {
+    displayLinkInit();
+    rtcInit();
   }
 
   persistLoad();
@@ -286,6 +325,7 @@ void appLoop() {
     finishTick(millis());
     specialTick(timeNow());
     displayLinkTick();
+    rtcTick(millis());
   } else {
     startStationTick(millis());
   }

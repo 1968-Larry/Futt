@@ -25,6 +25,7 @@ enum class LogCat : uint8_t {
   Para,
   Speed,
   SuperDebug,
+  Clock,
 };
 
 // Categories SUPERDEBUG keeps at level 1: the events needed to line up what

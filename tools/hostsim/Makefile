@@ -21,6 +21,7 @@ run: $(BUILD)/sim $(BUILD)/tester $(BUILD)/display
 	./$(BUILD)/sim start
 	./$(BUILD)/sim split
 	./$(BUILD)/sim persist
+	./$(BUILD)/sim setup
 	./$(BUILD)/tester
 	./$(BUILD)/display
 

@@ -1,6 +1,6 @@
 # FUTT LoRa protocol
 
-Firmware 1.5.0, protocol version `0xA2`. Defined in `firmware/FUTT/src/protocol.h`.
+Firmware 1.6.0, protocol version `0xA3`. Defined in `firmware/FUTT/src/protocol.h`.
 
 ## Radio
 
@@ -8,7 +8,7 @@ Firmware 1.5.0, protocol version `0xA2`. Defined in `firmware/FUTT/src/protocol.
 
 ## Frames
 
-Every frame is a 10-byte header, a body whose size is fixed per frame type, and a CRC-32 (IEEE 802.3) over header and body. There are exactly two frame sizes:
+Every frame is a 10-byte header, a body whose size is fixed per frame type, and a 4-byte check over header and body. There are exactly two frame sizes:
 
 | Size | Body | Airtime (SF7) |
 |---|---|---|
@@ -19,11 +19,17 @@ The exact airtimes are printed at boot (`[RADIO] LoRa ready ...`). A frame whose
 
 All multi-byte fields are little endian.
 
+### Check and system password
+
+The check is the first 4 bytes of HMAC-SHA256 over header and body, keyed with the **system password** (set in each unit's setup portal; `FUTT` when none is set). Units only accept frames whose check matches their own password, so two FUTT systems in the same place do not see each other, and frames cannot be forged without the password. A repeated old frame is caught by the sequence numbers. The radio's own CRC-16 still catches damaged frames, so a failing check almost always means another system or a unit with a different password: the receiver counts these and logs a warning at most every 30 s.
+
+Every unit shows a 4-digit **system key** at boot (OLED and USB log) and on the setup page, derived from the password: units with the same key work together.
+
 ### Header
 
 | Offset | Size | Field |
 |---|---|---|
-| 0 | 1 | protocol version, `0xA2` |
+| 0 | 1 | protocol version, `0xA3` |
 | 1 | 1 | frame type |
 | 2 | 6 | sender MAC (WiFi station MAC) |
 | 8 | 2 | sequence number (0 for fire-and-forget frames) |

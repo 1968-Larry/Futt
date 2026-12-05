@@ -23,6 +23,12 @@ namespace sim {
 uint32_t nowMs = 1;
 bool restarted = false;
 bool otaHandleThrows = true;
+bool rtcAttached = false;
+bool ntpSyncPending = false;
+std::string portalApName;
+bool portalSubmit = false;
+std::map<std::string, std::string> portalValues;
+uint8_t rtcRegs[kRtcRegCount];
 static uint8_t gMac[6] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66};
 static int gPinLevel[64];
 static bool gPinDriven[64];  // externally wired level, wins over the pull-up

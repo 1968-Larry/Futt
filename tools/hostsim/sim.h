@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,20 @@ void bleAdvert(uint16_t major, uint16_t minor, int rssi, uint16_t companyId = 0x
 // Display UART
 void displayInput(const std::string& line);
 std::vector<std::string>& displayOutput();
+
+// Fake DS3231 on the RTC I2C bus (stubs/Wire.h). Set before appSetup().
+extern bool rtcAttached;
+static const int kRtcRegCount = 19;
+extern uint8_t rtcRegs[kRtcRegCount];
+
+// Display: the next sntp_get_sync_status() reports a completed NTP sync.
+extern bool ntpSyncPending;
+
+// Setup portal (stubs/WiFiManager.h): the AP name it opened, and a form
+// submit (field id -> value) delivered on the next process().
+extern std::string portalApName;
+extern bool portalSubmit;
+extern std::map<std::string, std::string> portalValues;
 
 void setQuiet(bool quiet);  // suppress USB serial echo
 

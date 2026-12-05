@@ -265,6 +265,25 @@ static void warnForeignFrame(DecodeResult result) {
          decodeResultName(result), FW_VERSION_STRING);
 }
 
+// Frames from another FUTT system, or from a unit with a different system
+// password: counted, and reported at most every 30 s.
+static uint32_t gBadCheckCount = 0;
+static uint32_t gLastBadCheckWarnMs = 0;
+static bool gBadCheckWarned = false;
+
+static void noteBadCheck() {
+  gBadCheckCount++;
+  uint32_t now = millis();
+  if (gBadCheckWarned && (uint32_t)(now - gLastBadCheckWarnMs) < 30000UL) return;
+  logMsg(LogCat::Radio,
+         "WARNING: %lu frame(s) failed the check - another FUTT system nearby, or a unit with a "
+         "different system password",
+         (unsigned long)gBadCheckCount);
+  gBadCheckWarned = true;
+  gLastBadCheckWarnMs = now;
+  gBadCheckCount = 0;
+}
+
 static void processRaw(const RawRx& raw) {
   if (raw.state == RADIOLIB_ERR_CRC_MISMATCH) {
     logMsg(LogCat::Radio, "Frame with radio CRC error discarded");
@@ -279,6 +298,10 @@ static void processRaw(const RawRx& raw) {
   DecodeResult result = decodeFrame(raw.data, raw.len, &frame);
   if (result == DecodeResult::OldFirmware || result == DecodeResult::OtherProtocol) {
     warnForeignFrame(result);
+    return;
+  }
+  if (result == DecodeResult::BadCheck) {
+    noteBadCheck();
     return;
   }
   if (result != DecodeResult::Ok) {

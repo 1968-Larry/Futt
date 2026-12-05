@@ -11,13 +11,16 @@
 #include <vector>
 
 #include "app.h"
+#include "board.h"
 #include "config_sync.h"
+#include "device.h"
 #include "persist.h"
 #include "protocol.h"
 #include "settings.h"
 #include "settings_table.h"
 #include "sim.h"
 #include "text_format.h"
+#include "unit_setup.h"
 #include "version.h"
 
 static int gFailures = 0;
@@ -145,12 +148,20 @@ static std::string raceTime(uint32_t ms) {
 
 static void scenarioMaster() {
   sim::setMac(kMasterMac);
+  // A DS3231 as it comes up after losing all power: 2000-01-01, stop flag set.
+  sim::rtcAttached = true;
+  memset(sim::rtcRegs, 0, sizeof(sim::rtcRegs));
+  sim::rtcRegs[3] = 1;
+  sim::rtcRegs[4] = 1;
+  sim::rtcRegs[5] = 1;
+  sim::rtcRegs[0x0E] = 0x1C;
+  sim::rtcRegs[0x0F] = 0x88;
   appSetup();
   EXPECT(hasLine(sim::displayOutput(), "RDY,MASTER"));
 
   // Display protocol
   std::vector<std::string> r = command("GET,1,VERSION");
-  EXPECT(hasLine(r, std::string("VER,1,FW=") + FW_VERSION_STRING + ";PROTO=A2;ROLE=MASTER"));
+  EXPECT(hasLine(r, std::string("VER,1,FW=") + FW_VERSION_STRING + ";PROTO=A3;ROLE=MASTER"));
 
   r = command("GET,2,SETTINGS");
   EXPECT(countPrefix(r, "CFG,2,") == 51);  // 50 settings + END
@@ -380,6 +391,22 @@ static void scenarioMaster() {
   }
   EXPECT(threw && sim::restarted);
   EXPECT(hasLine(displaySince(d0), "ACK,17,OK"));
+
+  // RTC: not set yet, then set by the display.
+  EXPECT(hasLine(command("GET,40,CLOCK"), "CLOCK,40,2000-01-01T00:00:00Z,VALID=0"));
+  runFor(1100);
+  EXPECT(std::string(oled.rows[1]) == "Role: MASTER  --:--:--");
+  EXPECT(hasLine(command("SET,41,CLOCK,2026-12-05T17:28:00Z"), "ACK,41,OK"));
+  const uint8_t expectRegs[7] = {0x00, 0x28, 0x17, 6, 0x05, 0x12, 0x26};  // 6 = Saturday
+  EXPECT(memcmp(sim::rtcRegs, expectRegs, sizeof(expectRegs)) == 0);
+  EXPECT(sim::rtcRegs[0x0F] == 0x08);  // stop flag cleared, other bits kept
+  EXPECT(hasLine(command("GET,42,CLOCK"), "CLOCK,42,2026-12-05T17:28:00Z,VALID=1"));
+  runFor(1100);
+  // Local time (CET), carried forward from the last read.
+  EXPECT(std::string(oled.rows[1]) == "Role: MASTER  18:28:01");
+  EXPECT(hasLine(command("SET,43,CLOCK,2026-02-29T00:00:00Z"),
+                 "ACK,43,ERR,expected YYYY-MM-DDTHH:MM:SSZ"));
+  EXPECT(hasLine(command("SET,44,CLOCK,soon"), "ACK,44,ERR,expected YYYY-MM-DDTHH:MM:SSZ"));
 }
 
 // ---------- START ----------
@@ -409,6 +436,13 @@ static void scenarioStart() {
   runFor(50);
   std::vector<DecodedFrame> replies = sentSince(s0, FrameType::SyncReply);
   EXPECT(replies.size() == 1);
+  // No master ID was set up: the first time sync's sender is learned and kept.
+  EXPECT(gDevice.masterKnown && macEquals(gDevice.masterMac, kMasterMac));
+  {
+    uint8_t saved[6];
+    unitSetupLoad();
+    EXPECT(unitSetupMasterId(saved) && macEquals(saved, kMasterMac) && unitSetupMasterIsLearned());
+  }
   if (!replies.empty()) {
     SyncReplyBody b;
     memcpy(&b, replies[0].body, sizeof(b));
@@ -553,6 +587,73 @@ static void scenarioSplit() {
 
 // ---------- Saved settings ----------
 
+// ---------- Setup portal ----------
+
+// Boots with PRG pressed, submits the portal form and expects a restart.
+static bool bootIntoPortal(const char* role, const char* master, const char* password = "") {
+  sim::setPinLevel(0, LOW);
+  sim::portalValues = {{"role", role}, {"master", master}, {"syspw", password}};
+  sim::portalSubmit = true;
+  sim::restarted = false;
+  bool threw = false;
+  try {
+    appSetup();
+  } catch (const std::runtime_error&) {
+    threw = true;
+  }
+  sim::setPinLevel(0, HIGH);
+  return threw && sim::restarted;
+}
+
+static void scenarioSetup() {
+  sim::setMac(kStartMac);
+
+  // A bad role is not saved; the portal stays open until its timeout.
+  EXPECT(bootIntoPortal("boss", ""));
+  EXPECT(sim::portalApName == "FUTT-Setup-0001");
+  unitSetupLoad();
+  EXPECT(unitSetupRoleChoice() == RoleChoice::Auto);
+
+  // A bad master ID is not saved either.
+  EXPECT(bootIntoPortal("split", "12345"));
+  unitSetupLoad();
+  EXPECT(unitSetupRoleChoice() == RoleChoice::Auto);
+
+  // Role and master ID saved (any case, normalized).
+  uint8_t id[6];
+  EXPECT(bootIntoPortal(" Split ", "70af09d43bc0"));
+  unitSetupLoad();
+  EXPECT(unitSetupRoleChoice() == RoleChoice::Split);
+  EXPECT(unitSetupMasterId(id) && macEquals(id, kMasterMac) && !unitSetupMasterIsLearned());
+
+  // MASTER on a unit that is not the hw_config master; an empty master ID
+  // clears it so it is learned again.
+  EXPECT(bootIntoPortal("MASTER", "", "club-a"));
+  unitSetupLoad();
+  EXPECT(unitSetupRoleChoice() == RoleChoice::Master);
+  EXPECT(!unitSetupMasterId(id));
+  EXPECT(unitSetupHasOwnPassword() && std::string(unitSetupSystemPassword()) == "club-a");
+
+  // Normal boot (PRG not pressed) runs as master.
+  appSetup();
+  EXPECT(isMaster() && macEquals(gDevice.masterMac, kStartMac));
+  EXPECT(hasLine(sim::displayOutput(), "RDY,MASTER"));
+
+  // A master of another system (other password) is not even seen; one with
+  // the same password is reported.
+  TimeSyncBody ts;
+  memset(&ts, 0, sizeof(ts));
+  frameSetPassword("club-b");
+  std::vector<uint8_t> foreign = frame(FrameType::TimeSync, kMasterMac, 0, &ts, sizeof(ts));
+  frameSetPassword("club-a");
+  deliver(foreign);
+  runFor(1100);
+  EXPECT(std::string(oled.rows[4]) != "2nd MASTER D43BC0");
+  deliver(frame(FrameType::TimeSync, kMasterMac, 0, &ts, sizeof(ts)));
+  runFor(1100);  // OLED redraws at most once per DISPLAYMIN
+  EXPECT(std::string(oled.rows[4]) == "2nd MASTER D43BC0");
+}
+
 static void scenarioPersist() {
   sim::setMac(kMasterMac);
   appSetup();
@@ -588,7 +689,7 @@ static void scenarioPersist() {
 
 int main(int argc, char** argv) {
   if (argc < 2) {
-    printf("usage: %s master|start|split|persist [-v]\n", argv[0]);
+    printf("usage: %s master|start|split|persist|setup [-v]\n", argv[0]);
     return 2;
   }
   sim::setQuiet(!(argc > 2 && strcmp(argv[2], "-v") == 0));
@@ -602,6 +703,8 @@ int main(int argc, char** argv) {
     scenarioSplit();
   } else if (name == "persist") {
     scenarioPersist();
+  } else if (name == "setup") {
+    scenarioSetup();
   } else {
     printf("unknown scenario\n");
     return 2;

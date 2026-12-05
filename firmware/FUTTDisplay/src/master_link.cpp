@@ -1,10 +1,16 @@
 #include "master_link.h"
 
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/time.h>
+#include <time.h>
+
 #include "../display_config.h"
 #include "evt_parse.h"
 #include "local_settings.h"
 #include "logbuf.h"
 #include "master_settings.h"
+#include "net.h"
 #include "results.h"
 
 #define MASTER_UART Serial1
@@ -13,6 +19,10 @@ static const uint32_t kSendGapMs = 10;         // between two outgoing lines
 static const uint32_t kSyncAnswerMs = 5000;    // how long to wait for the CFG dump
 static const uint32_t kPeerRefreshMs = 30000;  // GET PEERS interval
 static const unsigned kMaxLine = 220;
+static const uint32_t kClockBootDelayMs = 3000;     // first clock exchange after start-up
+static const uint32_t kClockAfterRdyMs = 2000;      // ... and after RDY,MASTER
+static const uint32_t kClockRetryMs = 5 * 60000UL;  // GET CLOCK until a valid time
+static const uint32_t kClockRefreshMs = 60 * 60000UL;
 
 // ---------- Outgoing queue ----------
 
@@ -78,6 +88,13 @@ static uint32_t gSyncStartMs = 0;
 static int gSyncDiffs = 0;
 static uint32_t gNextPeerRefreshMs = 0;
 
+// Clock: with NTP the display sets the master's RTC (SET CLOCK, after each
+// NTP sync and after RDY); without it, it takes the time from the master
+// (GET CLOCK) so stored results get real timestamps.
+static bool gClockDue = true;
+static uint32_t gClockAtMs = kClockBootDelayMs;
+static bool gTimeFromMaster = false;
+
 const String& linkMasterVersion() {
   return gMasterVersion;
 }
@@ -135,6 +152,64 @@ void linkRequestVersion() {
 
 void linkRequestPeers() {
   sendCommand("GET", "PEERS", "PEERS");
+}
+
+static void scheduleClock(uint32_t nowMs, uint32_t delayMs) {
+  gClockDue = true;
+  gClockAtMs = nowMs + delayMs;
+}
+
+static void clockExchange(uint32_t nowMs) {
+  if (netTimeFromNtp()) {
+    time_t now = time(nullptr);
+    struct tm utc;
+    gmtime_r(&now, &utc);
+    char iso[24];
+    strftime(iso, sizeof(iso), "%Y-%m-%dT%H:%M:%SZ", &utc);
+    sendCommand("SET", "CLOCK", String("CLOCK,") + iso);
+    gClockDue = false;  // again after the next NTP sync or RDY
+    return;
+  }
+  sendCommand("GET", "CLOCK", "CLOCK");
+  scheduleClock(nowMs, gTimeFromMaster ? kClockRefreshMs : kClockRetryMs);
+}
+
+// Days since 1970-01-01 (Howard Hinnant's days_from_civil); timegm() is not
+// available everywhere.
+static long daysFromCivil(long y, unsigned m, unsigned d) {
+  y -= m <= 2;
+  long era = (y >= 0 ? y : y - 399) / 400;
+  unsigned yoe = (unsigned)(y - era * 400);
+  unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+  unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + (long)doe - 719468;
+}
+
+// "<YYYY-MM-DDTHH:MM:SSZ>,VALID=<0|1>" from the master.
+static void handleClockLine(const String& rest) {
+  int comma = rest.indexOf(',');
+  String iso = comma < 0 ? rest : rest.substring(0, comma);
+  bool valid = rest.endsWith("VALID=1");
+  int y, mo, d, h, mi, sec;
+  if (sscanf(iso.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &y, &mo, &d, &h, &mi, &sec) != 6) {
+    logLine("WARN", "Unreadable clock from the master: " + rest);
+    return;
+  }
+  if (!valid) {
+    logLine("SYS", "The master's clock is not set (" + iso + ")");
+    return;
+  }
+  if (netTimeFromNtp()) return;  // NTP is better; the master gets ours instead
+  long days = daysFromCivil(y, (unsigned)mo, (unsigned)d);
+  struct timeval tv;
+  tv.tv_sec = (time_t)(days * 86400L + h * 3600L + mi * 60L + sec);
+  tv.tv_usec = 0;
+  settimeofday(&tv, nullptr);
+  setenv("TZ", dcfg::kTimeZone, 1);
+  tzset();
+  if (!gTimeFromMaster) logLine("SYS", "Time taken from the master's clock: " + iso);
+  gTimeFromMaster = true;
+  scheduleClock(millis(), kClockRefreshMs);
 }
 
 // ---------- Incoming ----------
@@ -264,6 +339,7 @@ void linkHandleLine(const String& raw) {
     linkRequestVersion();
     linkSyncSettings();
     gNextPeerRefreshMs = millis() + 5000;
+    scheduleClock(millis(), kClockAfterRdyMs);
     return;
   }
   if (line.startsWith("EVT,")) {
@@ -294,6 +370,8 @@ void linkHandleLine(const String& raw) {
     gMasterVersion = rest;
   } else if (line.startsWith("PEER,")) {
     handlePeerLine(rest);
+  } else if (line.startsWith("CLOCK,")) {
+    handleClockLine(rest);
   } else if (!line.startsWith("STA,") && !line.startsWith("RES,")) {
     logLine("SYS", "Unknown line ignored");
   }
@@ -344,6 +422,9 @@ void linkTick(uint32_t nowMs) {
     gSyncActive = false;
     logLine("WARN", "The master did not send its settings (not running, or old firmware)");
   }
+
+  if (netTakeNtpSync()) scheduleClock(nowMs, 0);
+  if (gClockDue && (int32_t)(nowMs - gClockAtMs) >= 0) clockExchange(nowMs);
 
   if ((int32_t)(nowMs - gNextPeerRefreshMs) >= 0) {
     gNextPeerRefreshMs = nowMs + kPeerRefreshMs;

@@ -6,10 +6,11 @@
 #include <stdint.h>
 
 #include "race_types.h"
+#include "unit_role.h"
 
-// Master by MAC, otherwise SPLIT if the role jumper is grounded, else
-// START. *jumperOnMaster is set when the master also has the jumper.
-Role ioDetectRole(const uint8_t* mac, const uint8_t* masterMac, bool* jumperOnMaster);
+// The role from the setup choice (see unit_role.h). The SPLIT jumper is
+// read only for AUTO on a non-master: on the master GPIO47 is display RX.
+Role ioDetectRole(RoleChoice choice, bool macIsDefaultMaster);
 
 void ioInit();
 
