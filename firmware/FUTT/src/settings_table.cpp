@@ -98,6 +98,7 @@ const SettingDef kSettings[] = {
     ROW_INPUT("IN38", 58, 6, Cell),
     ROW_INPUT("IN39", 59, 7, Button),
     ROW_INPUT("IN40", 60, 8, Button),
+    ROW_UINT_X("STARTIN", 61, 0, startIn, 0, 0, 255, checkStartIn, nullptr),
 };
 
 static_assert(sizeof(cfg.inputUse) / sizeof(cfg.inputUse[0]) == (size_t)hwcfg::kNumInputPins,
@@ -144,6 +145,15 @@ bool checkParaLaneB(uint32_t raw, char* err, size_t errLen) {
 
 bool checkSpeedGate1(uint32_t raw, char* err, size_t errLen) {
   return checkPin(raw, cfg.speedGate2, "SPEEDGATE2", err, errLen);
+}
+
+bool checkStartIn(uint32_t raw, char* err, size_t errLen) {
+  if (raw == 0) return true;  // start over LoRa
+  if (!isPhotocellPin(raw)) {
+    snprintf(err, errLen, "must be 0 (LoRa) or one of the wired input GPIOs");
+    return false;
+  }
+  return true;
 }
 
 bool checkSpeedGate2(uint32_t raw, char* err, size_t errLen) {

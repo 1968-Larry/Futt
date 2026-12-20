@@ -4,6 +4,7 @@ Photocell timing for training – built for alpine skiing, usable for any course
 
 - **MASTER** (finish) – times the run, matches finishes to racers, keeps results and personal bests, talks to the display.
 - **START** – reports each departure with the tag of the racer who left. Needed for standard timing; optional in paraslalom and not used in speed mode.
+  - Alternatively the start can be wired to the master itself (`STARTIN=<gpio>`), e.g. a club's wireless ALGE start gate receiver. Then no START unit and no tags are used: runs are matched in queue order.
 - **SPLIT** (optional) – reports intermediate times; its tag readings also check who is who.
 
 One firmware runs on all units; the role is chosen at power-on.

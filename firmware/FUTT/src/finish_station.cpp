@@ -54,6 +54,12 @@ static void removeFromQueue(int index) {
 
 // ---------- START and SPLIT reports ----------
 
+// With a local start (STARTIN set) no tag is read at the start, so the
+// master always matches by queue order, whatever MODE says.
+static MatchMode matchMode() {
+  return cfg.startIn != 0 ? MatchMode::NoChip : cfg.mode;
+}
+
 void finishOnStartCrossing(const CrossingBody& body) {
   ExpectedRacer r;
   memset(&r, 0, sizeof(r));
@@ -188,7 +194,7 @@ static FinishDecision decide(uint32_t syncedMs, int* candidateCount) {
   in.candidateCount = n;
   in.queue = &gQueue;
   in.dnfSuspect = dnf;
-  in.mode = cfg.mode;
+  in.mode = matchMode();
   in.finishRssiMinDbm = cfg.finishRssiMinDbm;
   in.guessMultiplier = cfg.guessMult;
   in.finishSyncedMs = syncedMs;
@@ -202,7 +208,7 @@ static FinishDecision decide(uint32_t syncedMs, int* candidateCount) {
            d.rssi, d.slot + 1, gQueue.count());
     return d;
   }
-  if (cfg.mode != MatchMode::NoChip && gQueue.count() > 0) {
+  if (matchMode() != MatchMode::NoChip && gQueue.count() > 0) {
     logMsg(LogCat::Crossing, "None of the %d expected tags confirmed at the finish",
            gQueue.count());
   }
@@ -211,7 +217,7 @@ static FinishDecision decide(uint32_t syncedMs, int* candidateCount) {
       logMsg(LogCat::Queue, "All queued tags have been silent long (DNF?) - using all of them");
     }
     logMsg(LogCat::Queue, "Guessing from queue order (mode %s, %s): racer %d of %d",
-           matchModeName(cfg.mode), d.guessAmbiguous ? "several waiting" : "only candidate",
+           matchModeName(matchMode()), d.guessAmbiguous ? "several waiting" : "only candidate",
            d.slot + 1, gQueue.count());
   } else if (d.slot < 0) {
     logMsg(LogCat::Crossing, "No queued racer matches");
@@ -262,7 +268,7 @@ static bool plausible(const FinishDecision& d, uint32_t syncedMs, uint8_t pin) {
 static FinishOutcome evaluate(const FinishDecision& d, const ExpectedRacer* matched,
                               int candidateCount, uint32_t syncedMs) {
   FinishOutcome o;
-  o.status = finishStatus(d, cfg.mode, matched);
+  o.status = finishStatus(d, matchMode(), matched);
   o.hasIdentity = d.hasIdentity;
   o.major = d.major;
   o.minor = d.minor;
@@ -274,7 +280,7 @@ static FinishOutcome evaluate(const FinishDecision& d, const ExpectedRacer* matc
   o.diffMs = 0;
 
   if (matched != nullptr && cfg.consensusLabel && isFlagged(o.status) &&
-      cfg.mode != MatchMode::NoChip) {
+      matchMode() != MatchMode::NoChip) {
     uint16_t major;
     uint16_t minor;
     if (consensusIdentity(*matched, gCandidates, candidateCount, cfg.finishRssiMinDbm, &major,

@@ -88,6 +88,9 @@ static void onCrossingFrame(const DecodedFrame& frame, PeerInfo* peer) {
 
   if (!isNew) {
     logMsg(LogCat::Crossing, "Retransmission of an already handled crossing - ACK only");
+  } else if (from == Role::Start && cfg.startIn != 0 && cfg.timingMode != TimingMode::Speed) {
+    logMsg(LogCat::Crossing, "START over LoRa ignored - the start is local (STARTIN=GPIO%lu)",
+           (unsigned long)cfg.startIn);
   } else if (cfg.timingMode == TimingMode::Paraslalom) {
     if (from == Role::Start) {
       specialOnStart(body.syncedTime, "START over LoRa");
@@ -195,6 +198,40 @@ static void onFrame(const DecodedFrame& frame, const RxMeta& meta) {
 
 // ---------- Triggers ----------
 
+// STARTIN: a start gate or photocell wired to the master itself (e.g. the
+// club's wireless ALGE receiver). No tag is read at the start, so the
+// finish matches by queue order (see finish_station.cpp).
+static void onLocalStart(uint32_t syncedMs, uint8_t pin) {
+  static bool everStarted = false;
+  static uint32_t lastMs = 0;
+  if (everStarted && syncedMs - lastMs < cfg.startBounceMs) {
+    logMsg(LogCat::Crossing, "DISCARDED: local start GPIO%u again within %lu ms (bounce)", pin,
+           (unsigned long)cfg.startBounceMs);
+    return;
+  }
+  everStarted = true;
+  lastMs = syncedMs;
+  logMsg(LogCat::Crossing, "Local START trigger on GPIO%u at synced time %lu ms", pin,
+         (unsigned long)syncedMs);
+  char line[32];
+  snprintf(line, sizeof(line), "Start GPIO%u", pin);
+  oledSetLastEvent(line);
+
+  if (cfg.timingMode == TimingMode::Paraslalom) {
+    specialOnStart(syncedMs, "local start");
+  } else if (cfg.timingMode == TimingMode::Standard) {
+    CrossingBody body;
+    memset(&body, 0, sizeof(body));
+    body.syncedTime = syncedMs;
+    body.lane = pin;
+    body.margin = kNoMargin;
+    body.role = (uint8_t)Role::Start;
+    finishOnStartCrossing(body);
+  } else {
+    logMsg(LogCat::Crossing, "Local start ignored in %s mode", timingModeName(cfg.timingMode));
+  }
+}
+
 static void onTrigger(const TriggerEvent& ev) {
   if (!isMaster()) {
     // On START/SPLIT a button (PRG or an IN<gpio>=BUTTON input) is a test
@@ -203,6 +240,10 @@ static void onTrigger(const TriggerEvent& ev) {
     return;
   }
   uint32_t syncedMs = timeToSynced(ev.localMs);
+  if (cfg.startIn != 0 && ev.pin == cfg.startIn) {
+    onLocalStart(syncedMs, ev.pin);
+    return;
+  }
   if (ev.isButton) {
     if (cfg.timingMode == TimingMode::Paraslalom) {
       specialOnStart(syncedMs, ev.pin == hwcfg::kButtonPin ? "master PRG button" : "master button");

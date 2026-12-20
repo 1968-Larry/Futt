@@ -1,6 +1,6 @@
 # FUTT LoRa protocol
 
-Firmware 1.7.1, protocol version `0xA3`. Defined in `firmware/FUTT/src/protocol.h`.
+Firmware 1.8.0, protocol version `0xA3`. Defined in `firmware/FUTT/src/protocol.h`.
 
 ## Radio
 

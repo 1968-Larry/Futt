@@ -164,7 +164,7 @@ static void scenarioMaster() {
   EXPECT(hasLine(r, std::string("VER,1,FW=") + FW_VERSION_STRING + ";PROTO=A3;ROLE=MASTER"));
 
   r = command("GET,2,SETTINGS");
-  EXPECT(countPrefix(r, "CFG,2,") == 60);  // 59 settings + END
+  EXPECT(countPrefix(r, "CFG,2,") == 61);  // 60 settings + END
   EXPECT(hasLine(r, "CFG,2,MODE=HYBRID"));
   EXPECT(hasLine(r, "CFG,2,RESULTMULT=5.00"));
   EXPECT(hasLine(r, "CFG,2,END"));
@@ -352,6 +352,22 @@ static void scenarioMaster() {
   EXPECT(ev.size() == 1);
   if (ev.size() == 1) EXPECT(ev[0] == "36.0 km/h");
   EXPECT(hasLine(command("SET,15,TIMINGMODE,STANDARD"), "ACK,15,OK"));
+
+  // ----- Local start (STARTIN): start gate wired to the master -----
+  EXPECT(hasLine(command("SET,16,STARTIN,6"), "ACK,16,OK"));
+  runFor(3000);
+  d0 = mark();
+  sim::fallingEdge(6);  // local start
+  appLoop();
+  runFor(25000);
+  sim::fallingEdge(5);  // finish
+  appLoop();
+  runFor(500);
+  ev = eventsOnly(displaySince(d0));
+  printLines("local start", ev);
+  EXPECT(ev.size() == 1);
+  if (ev.size() == 1) EXPECT(ev[0].compare(0, 5, "25.00") == 0);
+  EXPECT(hasLine(command("SET,17,STARTIN,0"), "ACK,17,OK"));
 
   // ----- SUPERDEBUG fetch from START -----
   // Keep START online first.

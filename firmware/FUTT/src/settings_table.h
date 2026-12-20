@@ -40,6 +40,7 @@ struct Config {
   int32_t finishRssiMinDbm;  // FINISHRSSIMIN (master only)
   uint32_t startBounceMs;    // STARTBOUNCE: same lane re-trigger guard on START/SPLIT
   uint32_t identWaitMs;      // IDENTWAIT: wait for a clearer reading when ambiguous
+  uint32_t startIn;          // STARTIN: 0 = start over LoRa, else the master's start GPIO
   float rssiAlpha;           // RSSIALPHA: RSSI smoothing factor
 
   // Finish-side housekeeping (master)

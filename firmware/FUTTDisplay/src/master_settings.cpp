@@ -55,6 +55,7 @@ static const SettingDef kSettings[] = {
     {"DEBOUNCE", I, "200", G_CROSS, ""},
     {"STARTBOUNCE", I, "2000", G_CROSS, ""},
     {"IDENTWAIT", I, "3000", G_CROSS, ""},
+    {"STARTIN", C, "0", G_CROSS, "0|2|3|4|5|6|7|38|39|40"},
     {"DNFSUSPECT", I, "180000", G_CROSS, ""},
     {"ORPHANDEBOUNCE", I, "2000", G_CROSS, ""},
     {"EXPECTEDMAXAGE", I, "600000", G_CROSS, ""},

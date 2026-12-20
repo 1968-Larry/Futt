@@ -1,6 +1,6 @@
 # FUTT master ↔ display serial API
 
-Firmware 1.7.1. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
+Firmware 1.8.0. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
 
 **Contents**
 1. [Physical link](#1-physical-link)
@@ -97,7 +97,7 @@ See [4](#4-display--master).
 
 ### `VER,<seq>,...` — reply to `GET,<seq>,VERSION`
 ```
-VER,<seq>,FW=1.7.1;PROTO=A3;ROLE=MASTER
+VER,<seq>,FW=1.8.0;PROTO=A3;ROLE=MASTER
 ```
 `PROTO` is the LoRa protocol version (hex). All units must run firmware with the same value.
 
@@ -126,7 +126,7 @@ Reply to every `SET`. Reasons are short English text, e.g.
 - `expected a whole number`, `expected a number`, `expected 0 or 1`
 - `must be between <min> and <max>` (every setting has a range, see [5](#5-settings))
 - `expected STRICT|HYBRID|NOCHIP`, `expected STANDARD|PARASLALOM|SPEED`, `expected OFF|CELL|CELLRISE|BUTTON`
-- `must be one of the wired photocell GPIOs`, `must differ from PARALANEB` (etc.)
+- `must be one of the wired photocell GPIOs`, `must differ from PARALANEB` (etc.), `must be 0 (LoRa) or one of the wired input GPIOs`
 - `radio.setOutputPower failed, code=<n>`
 - `expected a non-zero value to trigger a fetch`, `expected 1 to confirm`
 - `expected YYYY-MM-DDTHH:MM:SSZ`, `no RTC`, `RTC write failed`, `RTC read failed`
@@ -227,6 +227,7 @@ Every setting is a row in one table in the firmware (`settings_table.cpp`): the 
 | `FINISHRSSIMIN` | dBm | `-90` | -127–0 | Finish: the expected racer's tag must be at least this strong to confirm the result |
 | `STARTBOUNCE` | ms | `2000` | 0–60000 | START/SPLIT: a second trigger on the same input this soon is a bounce. *Client* |
 | `IDENTWAIT` | ms | `3000` | 0–30000 | START/SPLIT: when the tag is ambiguous, wait up to this long for a clearer reading before sending. The time itself is fixed at the trigger. *Client* |
+| `STARTIN` | GPIO | `0` | `0` or an input pin | Where the start comes from. `0` = START over LoRa. A GPIO number = a start gate or photocell wired to the master (e.g. a wireless ALGE receiver): that input is the start instead of a finish, starts over LoRa are ignored, no tag is read at the start, so results are matched by queue order as in `NOCHIP` whatever `MODE` says. Also the heat start in paraslalom. Set the input's edge with `IN<gpio>` |
 | `RSSIALPHA` | decimal | `0.30` | 0.01–1 | RSSI smoothing (1 = no smoothing). *Client* |
 | `DNFSUSPECT` | ms | `180000` | 1000–86400000 | Finish: a queued racer whose tag has been silent this long is skipped when guessing |
 | `ORPHANDEBOUNCE` | ms | `2000` | 0–60000 | Finish: a second finish without a matching start on the same input this soon is a bounce |
@@ -409,7 +410,7 @@ Transfer is slow: about 80 bytes per second, so a full level-1 buffer (around 15
 ```
 Master → RDY,MASTER
 Display → GET,1,VERSION
-Master → VER,1,FW=1.7.1;PROTO=A3;ROLE=MASTER
+Master → VER,1,FW=1.8.0;PROTO=A3;ROLE=MASTER
 Display → GET,2,SETTINGS
 Master → CFG,2,MODE=HYBRID
          ... one line per setting ...
@@ -432,8 +433,8 @@ Master → EVT,17.19 *22
 ```
 Display → GET,3,PEERS
 Master → PEER,3,COUNT=2
-         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.7.1;CONFIG=OK
-         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.7.1;CONFIG=PENDING
+         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.8.0;CONFIG=OK
+         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.8.0;CONFIG=PENDING
 ```
 
 **Shrinking a table that holds more**

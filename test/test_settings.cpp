@@ -69,6 +69,7 @@ static const char* const kDumpOrder[] = {
     "IN38",
     "IN39",
     "IN40",
+    "STARTIN",
 };
 
 static void reset() {
@@ -270,4 +271,15 @@ TEST(input_use_settings) {
   CHECK(def != nullptr && (def->flags & kSettingSync));
   char e2[64];
   CHECK(!settingValidateRaw(*def, 4, e2, sizeof(e2)));
+}
+
+TEST(start_in_setting) {
+  reset();
+  char err[64];
+  CHECK_STR(current("STARTIN"), "0");
+  CHECK(settingSetByName("STARTIN", "5", err, sizeof(err)));
+  CHECK_EQ((int)cfg.startIn, 5);
+  CHECK(!settingSetByName("STARTIN", "8", err, sizeof(err)));
+  CHECK_STR(err, "must be 0 (LoRa) or one of the wired input GPIOs");
+  CHECK(settingSetByName("STARTIN", "0", err, sizeof(err)));
 }

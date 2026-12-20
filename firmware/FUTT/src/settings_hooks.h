@@ -21,3 +21,4 @@ bool checkParaLaneA(uint32_t raw, char* err, size_t errLen);
 bool checkParaLaneB(uint32_t raw, char* err, size_t errLen);
 bool checkSpeedGate1(uint32_t raw, char* err, size_t errLen);
 bool checkSpeedGate2(uint32_t raw, char* err, size_t errLen);
+bool checkStartIn(uint32_t raw, char* err, size_t errLen);
