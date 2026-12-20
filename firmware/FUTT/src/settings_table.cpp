@@ -21,6 +21,12 @@ Config cfg;
   { n, id, SettingType::Float, fl, &cfg.f, 0, d, 0, 0, lo, hi, nullptr, nullptr }
 #define ROW_BOOL(n, id, fl, f, d) \
   { n, id, SettingType::Bool, fl, &cfg.f, d, 0.0f, 0, 1, 0.0f, 0.0f, nullptr, nullptr }
+// Trigger input use, synced: k is the index into hwcfg::kInputPins.
+#define ROW_INPUT(n, id, k, d)                                                                    \
+  {                                                                                               \
+    n, id, SettingType::InputUseT, kSettingSync, &cfg.inputUse[k], (int32_t)InputUse::d, 0.0f, 0, \
+        3, 0.0f, 0.0f, nullptr, nullptr                                                           \
+  }
 
 static const int32_t kMinuteMs = 60000;
 static const int32_t kHourMs = 3600000;
@@ -83,7 +89,19 @@ const SettingDef kSettings[] = {
     ROW_BOOL("CONSENSUSLABEL", 50, 0, consensusLabel, 1),
     ROW_INT_X("SUPERDEBUG", 51, kSettingSync | kSettingHidden | kSettingNoPersist, superDebugLevel,
               1, 0, 2, hookSuperDebugLevel),
+    ROW_INPUT("IN2", 52, 0, Cell),
+    ROW_INPUT("IN3", 53, 1, Cell),
+    ROW_INPUT("IN4", 54, 2, Off),
+    ROW_INPUT("IN5", 55, 3, Cell),
+    ROW_INPUT("IN6", 56, 4, Cell),
+    ROW_INPUT("IN7", 57, 5, Cell),
+    ROW_INPUT("IN38", 58, 6, Cell),
+    ROW_INPUT("IN39", 59, 7, Button),
+    ROW_INPUT("IN40", 60, 8, Button),
 };
+
+static_assert(sizeof(cfg.inputUse) / sizeof(cfg.inputUse[0]) == (size_t)hwcfg::kNumInputPins,
+              "one IN setting per wired input");
 
 const int kSettingCount = (int)(sizeof(kSettings) / sizeof(kSettings[0]));
 
@@ -97,8 +115,8 @@ struct DefaultsLoader {
 // ---------- Pin checks ----------
 
 static bool isPhotocellPin(uint32_t pin) {
-  for (int i = 0; i < hwcfg::kNumPhotocellPins; i++) {
-    if (hwcfg::kPhotocellPins[i] == pin) return true;
+  for (int i = 0; i < hwcfg::kNumInputPins; i++) {
+    if (hwcfg::kInputPins[i] == pin) return true;
   }
   return false;
 }

@@ -97,6 +97,11 @@ void attachInterruptArg(uint8_t pin, void (*isr)(void*), void* arg, int mode) {
   sim::gIsrArg[pin] = isr;
   sim::gIsrArgValue[pin] = arg;
 }
+void detachInterrupt(uint8_t pin) {
+  sim::gIsr[pin] = nullptr;
+  sim::gIsrArg[pin] = nullptr;
+  sim::gIsrArgValue[pin] = nullptr;
+}
 void noInterrupts() {}
 void interrupts() {}
 static std::mt19937 gRng(12345);

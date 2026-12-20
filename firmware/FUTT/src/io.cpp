@@ -12,9 +12,13 @@ static volatile bool gButtonFlag = false;
 static volatile uint32_t gButtonMs = 0;
 static volatile uint32_t gButtonLastEdgeMs = 0;
 
-static volatile bool gCellFlag[hwcfg::kNumPhotocellPins];
-static volatile uint32_t gCellMs[hwcfg::kNumPhotocellPins];
-static volatile uint32_t gCellLastEdgeMs[hwcfg::kNumPhotocellPins];
+static const int kInputs = hwcfg::kNumInputPins;
+
+static volatile bool gInFlag[kInputs];
+static volatile uint32_t gInMs[kInputs];
+static volatile uint32_t gInLastEdgeMs[kInputs];
+static volatile bool gInIsButton[kInputs];
+static bool gInAttached[kInputs];
 
 static void IRAM_ATTR onButton() {
   uint32_t now = millis();
@@ -24,15 +28,17 @@ static void IRAM_ATTR onButton() {
   gButtonFlag = true;
 }
 
-// DEBOUNCE ignores further edges on the same input for a while, so one
-// beam break gives one trigger.
-static void IRAM_ATTR onPhotocell(void* arg) {
+// Photocells: DEBOUNCE ignores further edges on the same input for a
+// while, so one beam break gives one trigger. Buttons use the PRG button's
+// fixed debounce.
+static void IRAM_ATTR onInput(void* arg) {
   int index = (int)(intptr_t)arg;
   uint32_t now = millis();
-  if (now - gCellLastEdgeMs[index] < cfg.debounceMs) return;
-  gCellLastEdgeMs[index] = now;
-  gCellMs[index] = now;
-  gCellFlag[index] = true;
+  uint32_t debounce = gInIsButton[index] ? hwcfg::kButtonDebounceMs : cfg.debounceMs;
+  if (now - gInLastEdgeMs[index] < debounce) return;
+  gInLastEdgeMs[index] = now;
+  gInMs[index] = now;
+  gInFlag[index] = true;
 }
 
 Role ioDetectRole(RoleChoice choice, bool macIsDefaultMaster) {
@@ -45,23 +51,48 @@ Role ioDetectRole(RoleChoice choice, bool macIsDefaultMaster) {
   return resolveRole(choice, macIsDefaultMaster, jumper);
 }
 
+void ioApplyInputs() {
+  char cells[64] = "";
+  char buttons[64] = "";
+  int cellsUsed = 0;
+  int buttonsUsed = 0;
+  for (int i = 0; i < kInputs; i++) {
+    uint8_t pin = hwcfg::kInputPins[i];
+    if (gInAttached[i]) {
+      detachInterrupt(digitalPinToInterrupt(pin));
+      gInAttached[i] = false;
+    }
+    gInFlag[i] = false;
+    gInLastEdgeMs[i] = 0;
+    InputUse use = cfg.inputUse[i];
+    pinMode(pin, INPUT_PULLUP);
+    if (use == InputUse::Off) continue;
+    gInIsButton[i] = use == InputUse::Button;
+    int mode = use == InputUse::CellRise ? RISING : FALLING;
+    attachInterruptArg(digitalPinToInterrupt(pin), onInput, (void*)(intptr_t)i, mode);
+    gInAttached[i] = true;
+
+    char item[16];
+    snprintf(item, sizeof(item), "%u%s", pin, use == InputUse::CellRise ? " (rise)" : "");
+    if (use == InputUse::Button) {
+      if (buttonsUsed < (int)sizeof(buttons)) {
+        buttonsUsed += snprintf(buttons + buttonsUsed, sizeof(buttons) - buttonsUsed,
+                                buttonsUsed == 0 ? "%s" : ", %s", item);
+      }
+    } else if (cellsUsed < (int)sizeof(cells)) {
+      cellsUsed += snprintf(cells + cellsUsed, sizeof(cells) - cellsUsed,
+                            cellsUsed == 0 ? "%s" : ", %s", item);
+    }
+  }
+  logMsg(LogCat::System, "Photocell inputs: GPIO %s", cells[0] ? cells : "none");
+  logMsg(LogCat::System, "Button inputs: GPIO %u (PRG)%s%s", hwcfg::kButtonPin,
+         buttons[0] ? ", " : "", buttons);
+}
+
 void ioInit() {
   pinMode(hwcfg::kButtonPin, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(hwcfg::kButtonPin), onButton, FALLING);
-  for (int i = 0; i < hwcfg::kNumPhotocellPins; i++) {
-    gCellFlag[i] = false;
-    gCellLastEdgeMs[i] = 0;
-    pinMode(hwcfg::kPhotocellPins[i], INPUT_PULLUP);
-    attachInterruptArg(digitalPinToInterrupt(hwcfg::kPhotocellPins[i]), onPhotocell,
-                       (void*)(intptr_t)i, FALLING);
-  }
-  char pins[64];
-  int used = 0;
-  for (int i = 0; i < hwcfg::kNumPhotocellPins && used < (int)sizeof(pins); i++) {
-    used += snprintf(pins + used, sizeof(pins) - used, i == 0 ? "%u" : ", %u",
-                     hwcfg::kPhotocellPins[i]);
-  }
-  logMsg(LogCat::System, "Photocell inputs (falling edge): GPIO %s", pins);
+  ioApplyInputs();
 }
 
 bool ioTakeTrigger(TriggerEvent* event) {
@@ -74,14 +105,14 @@ bool ioTakeTrigger(TriggerEvent* event) {
     event->isButton = true;
     return true;
   }
-  for (int i = 0; i < hwcfg::kNumPhotocellPins; i++) {
-    if (!gCellFlag[i]) continue;
+  for (int i = 0; i < kInputs; i++) {
+    if (!gInFlag[i]) continue;
     noInterrupts();
-    event->localMs = gCellMs[i];
-    gCellFlag[i] = false;
+    event->localMs = gInMs[i];
+    gInFlag[i] = false;
     interrupts();
-    event->pin = hwcfg::kPhotocellPins[i];
-    event->isButton = false;
+    event->pin = hwcfg::kInputPins[i];
+    event->isButton = gInIsButton[i];
     return true;
   }
   return false;

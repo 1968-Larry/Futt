@@ -10,13 +10,13 @@ One firmware runs on all units; the role is chosen at power-on.
 
 Besides standard timing the master has a **paraslalom** mode and a **speed** mode:
 
-- **Paraslalom** – two lanes finishing on the master, one shared start. The start comes from START or the master's PRG button. Without a start the winner and the margin are still shown, only the winner's time is replaced by `WIN`.
+- **Paraslalom** – two lanes finishing on the master, one shared start. The start comes from START or a button on the master (PRG or an input set to `BUTTON`). Without a start the winner and the margin are still shown, only the winner's time is replaced by `WIN`.
 - **Speed** – two photocells on the master a known distance apart. Only the master is needed.
 
 ## Hardware
 
 - Heltec WiFi LoRa 32 V3 (ESP32-S3 + SX1262) per unit.
-- Photocells on GPIO 2, 3, 4, 5, 6, 7, 38, 39 or 40 (falling edge, internal pull-up). The PRG button works as a test photocell on START/SPLIT.
+- Trigger inputs on GPIO 2, 3, 4, 5, 6, 7, 38, 39 and 40 (internal pull-up). Each one is set with the `IN<gpio>` setting to `OFF`, `CELL` (photocell, falling edge), `CELLRISE` (photocell, rising edge) or `BUTTON`. Defaults match the timing PCB: photocells on 2, 3, 5, 6, 7 (and 38 on older units), 4 off, buttons on 39 and 40. A button works like PRG: a test photocell on START/SPLIT, the heat start in paraslalom on the master.
 - iBeacon tags with company ID `0xFFFF` (one per racer). The tag's minor number is the racer number shown on the display.
 - MASTER only: external display on UART1, TX GPIO48 / RX GPIO47, 115200 baud (terminal U3 pins 1 and 2 on the timing PCB). GPIO47 is the SPLIT jumper only on the other units.
 - MASTER only, optional: DS3231 real-time clock, SDA GPIO45 / SCL GPIO46, powered from 3.3 V. It keeps UTC; the master logs the time every minute and shows the local time on its OLED. The display sets it from NTP, or reads it when it has no WiFi. Use a non-rechargeable CR2032 only after removing the module's charging diode or resistor. GPIO46 is a strapping pin: with the module plugged in the board cannot enter USB download mode, so unplug it to flash over USB (OTA works as usual).

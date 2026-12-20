@@ -60,6 +60,15 @@ static const char* const kDumpOrder[] = {
     "SUPERDEBUGTIMEOUT",
     "SUPERDEBUGPEERWAIT",
     "CONSENSUSLABEL",
+    "IN2",
+    "IN3",
+    "IN4",
+    "IN5",
+    "IN6",
+    "IN7",
+    "IN38",
+    "IN39",
+    "IN40",
 };
 
 static void reset() {
@@ -108,6 +117,10 @@ TEST(defaults_are_valid_and_as_documented) {
   CHECK_STR(current("MINTIME"), "10000");
   CHECK_STR(current("RESULTMULT"), "5.00");
   CHECK_STR(current("STARTRSSIMIN"), "-80");
+  CHECK_STR(current("IN2"), "CELL");
+  CHECK_STR(current("IN4"), "OFF");
+  CHECK_STR(current("IN39"), "BUTTON");
+  CHECK_STR(current("IN40"), "BUTTON");
   CHECK_STR(current("FINISHRSSIMIN"), "-90");
   CHECK_STR(current("RSSIALPHA"), "0.30");
   CHECK_STR(current("MAXEXPECTEDRACERS"), "5");
@@ -210,7 +223,7 @@ TEST(sync_hash_tracks_only_synced_settings) {
   CHECK(settingsSyncHash() != base);
   CHECK(settingSetByName("CONFMARGIN", "5", err, sizeof(err)));
   CHECK_EQ(settingsSyncHash(), base);
-  CHECK_EQ(settingsSyncedCount(), 22);
+  CHECK_EQ(settingsSyncedCount(), 31);  // 22 + the nine IN<gpio> inputs
 }
 
 TEST(raw_round_trip_through_wire_ids) {
@@ -238,4 +251,23 @@ TEST(validate_raw_rejects_out_of_range) {
 
 TEST(table_fits_work_buffers) {
   CHECK(settingCount() <= kMaxSettingCount);
+}
+
+TEST(input_use_settings) {
+  reset();
+  char err[64];
+  CHECK(settingSetByName("IN4", "CELLRISE", err, sizeof(err)));
+  CHECK(cfg.inputUse[2] == InputUse::CellRise);
+  CHECK_STR(current("IN4"), "CELLRISE");
+  CHECK(settingSetByName("IN40", "CELL", err, sizeof(err)));
+  CHECK(cfg.inputUse[8] == InputUse::Cell);
+  CHECK(settingSetByName("IN2", "OFF", err, sizeof(err)));
+  CHECK_STR(current("IN2"), "OFF");
+  CHECK(!settingSetByName("IN3", "ALGE", err, sizeof(err)));
+  CHECK_STR(err, "expected OFF|CELL|CELLRISE|BUTTON");
+  CHECK(settingFind("IN0") == nullptr);
+  const SettingDef* def = settingFind("IN39");
+  CHECK(def != nullptr && (def->flags & kSettingSync));
+  char e2[64];
+  CHECK(!settingValidateRaw(*def, 4, e2, sizeof(e2)));
 }

@@ -20,6 +20,7 @@ enum class SettingType : uint8_t {
   Bool,         // bool, "0" or "1"
   MatchModeT,   // MatchMode, STRICT|HYBRID|NOCHIP
   TimingModeT,  // TimingMode, STANDARD|PARASLALOM|SPEED
+  InputUseT,    // InputUse, OFF|CELL|CELLRISE|BUTTON
 };
 
 // Upper bound on the number of table rows, for fixed-size work buffers.

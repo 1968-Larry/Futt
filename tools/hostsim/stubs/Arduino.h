@@ -27,6 +27,7 @@ inline int digitalPinToInterrupt(uint8_t pin) {
 }
 void attachInterrupt(uint8_t pin, void (*isr)(void), int mode);
 void attachInterruptArg(uint8_t pin, void (*isr)(void*), void* arg, int mode);
+void detachInterrupt(uint8_t pin);
 void noInterrupts();
 void interrupts();
 long random(long howBig);
@@ -57,5 +58,5 @@ typedef int portMUX_TYPE;
 #define portENTER_CRITICAL(m) ((void)(m))
 #define portEXIT_CRITICAL(m) ((void)(m))
 
-#include "WString.h"
 #include "HardwareSerial.h"
+#include "WString.h"

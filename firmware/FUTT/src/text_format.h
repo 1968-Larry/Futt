@@ -33,5 +33,9 @@ const char* roleName(Role role);
 bool parseMatchMode(const char* text, MatchMode* out);
 bool parseTimingMode(const char* text, TimingMode* out);
 
+// OFF|CELL|CELLRISE|BUTTON
+const char* inputUseName(InputUse use);
+bool parseInputUse(const char* text, InputUse* out);
+
 // Copies src into dst (always NUL-terminated, truncated if needed).
 void copyText(char* dst, size_t dstLen, const char* src);

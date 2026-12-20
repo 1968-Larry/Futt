@@ -24,6 +24,15 @@ enum class TimingMode : uint8_t {
   Speed = 2,
 };
 
+// IN<gpio> settings: what is wired to each trigger input. The opto boards
+// pull the GPIO low while current flows through their input.
+enum class InputUse : uint8_t {
+  Off = 0,       // ignored
+  Cell = 1,      // photocell, triggers on the falling edge
+  CellRise = 2,  // photocell, triggers on the rising edge
+  Button = 3,    // push button, acts like the PRG button
+};
+
 enum class ResultStatus : uint8_t {
   Ok = 0,         // finish confirmed the expected tag and nothing contradicted it
   Uncertain = 1,  // finish confirmed the tag, but a split saw a different one

@@ -60,6 +60,8 @@ uint32_t settingGetRaw(const SettingDef& def) {
       return (uint32_t) * static_cast<MatchMode*>(def.field);
     case SettingType::TimingModeT:
       return (uint32_t) * static_cast<TimingMode*>(def.field);
+    case SettingType::InputUseT:
+      return (uint32_t) * static_cast<InputUse*>(def.field);
   }
   return 0;
 }
@@ -83,6 +85,9 @@ void settingStoreRaw(const SettingDef& def, uint32_t raw) {
       break;
     case SettingType::TimingModeT:
       *static_cast<TimingMode*>(def.field) = (TimingMode)raw;
+      break;
+    case SettingType::InputUseT:
+      *static_cast<InputUse*>(def.field) = (InputUse)raw;
       break;
   }
 }
@@ -133,6 +138,12 @@ bool settingValidateRaw(const SettingDef& def, uint32_t raw, char* err, size_t e
     case SettingType::TimingModeT:
       if (raw > (uint32_t)TimingMode::Speed) {
         snprintf(err, errLen, "expected STANDARD|PARASLALOM|SPEED");
+        return false;
+      }
+      break;
+    case SettingType::InputUseT:
+      if (raw > (uint32_t)InputUse::Button) {
+        snprintf(err, errLen, "expected OFF|CELL|CELLRISE|BUTTON");
         return false;
       }
       break;
@@ -218,6 +229,15 @@ bool settingParse(const SettingDef& def, const char* text, uint32_t* raw, char* 
       *raw = (uint32_t)m;
       break;
     }
+    case SettingType::InputUseT: {
+      InputUse u;
+      if (!parseInputUse(text, &u)) {
+        snprintf(err, errLen, "expected OFF|CELL|CELLRISE|BUTTON");
+        return false;
+      }
+      *raw = (uint32_t)u;
+      break;
+    }
   }
   return settingValidateRaw(def, *raw, err, errLen);
 }
@@ -241,6 +261,9 @@ void settingFormat(const SettingDef& def, uint32_t raw, char* out, size_t outLen
       break;
     case SettingType::TimingModeT:
       copyText(out, outLen, timingModeName((TimingMode)raw));
+      break;
+    case SettingType::InputUseT:
+      copyText(out, outLen, inputUseName((InputUse)raw));
       break;
   }
 }

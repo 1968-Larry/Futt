@@ -27,10 +27,14 @@ static const uint8_t kSplitRolePin = 47;
 static const uint8_t kButtonPin = 0;
 static const uint32_t kButtonDebounceMs = 200;
 
-// Photocell inputs (falling edge, internal pull-up). GPIO0 is not in the
-// list because it is the PRG button.
-static const uint8_t kPhotocellPins[] = {2, 3, 4, 5, 6, 7, 38, 39, 40};
-static const int kNumPhotocellPins = sizeof(kPhotocellPins) / sizeof(kPhotocellPins[0]);
+// Trigger inputs (internal pull-up). What each one is used for (off,
+// photocell on the falling or rising edge, or button) is the live setting
+// IN<gpio>, e.g. IN39=BUTTON. On the timing PCB GPIO7/6/5/4 come from opto
+// module U1 and GPIO3/2/39/40 from U6; GPIO38 is for older units. GPIO0 is
+// not in the list because it is always the PRG button.
+// The order must match Config::inputUse and the IN rows in settings_table.cpp.
+static const uint8_t kInputPins[] = {2, 3, 4, 5, 6, 7, 38, 39, 40};
+static const int kNumInputPins = sizeof(kInputPins) / sizeof(kInputPins[0]);
 
 // Heltec WiFi LoRa 32 V3 board wiring.
 static const uint8_t kVextPin = 36;  // LOW = external rail (OLED) powered

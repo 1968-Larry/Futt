@@ -48,6 +48,7 @@ static void onSettingChanged(const SettingDef& def) {
   uint32_t now = millis();
   if (!(def.flags & kSettingNoPersist)) persistMarkDirty(now);
   if (isMaster() && (def.flags & kSettingSync)) configSyncOnLocalChange(now);
+  if (def.type == SettingType::InputUseT) ioApplyInputs();
 }
 
 // ---------- Received frames ----------
@@ -196,16 +197,17 @@ static void onFrame(const DecodedFrame& frame, const RxMeta& meta) {
 
 static void onTrigger(const TriggerEvent& ev) {
   if (!isMaster()) {
-    // On START/SPLIT the PRG button is a test photocell.
+    // On START/SPLIT a button (PRG or an IN<gpio>=BUTTON input) is a test
+    // photocell.
     startStationOnTrigger(ev.localMs, ev.pin);
     return;
   }
   uint32_t syncedMs = timeToSynced(ev.localMs);
   if (ev.isButton) {
     if (cfg.timingMode == TimingMode::Paraslalom) {
-      specialOnStart(syncedMs, "master PRG button");
+      specialOnStart(syncedMs, ev.pin == hwcfg::kButtonPin ? "master PRG button" : "master button");
     } else {
-      logMsg(LogCat::System, "PRG button on the master at %lu ms (not used in %s mode)",
+      logMsg(LogCat::System, "Button GPIO%u on the master at %lu ms (not used in %s mode)", ev.pin,
              (unsigned long)syncedMs, timingModeName(cfg.timingMode));
       char line[32];
       snprintf(line, sizeof(line), "Master %lums", (unsigned long)syncedMs);

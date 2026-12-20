@@ -164,11 +164,15 @@ static void scenarioMaster() {
   EXPECT(hasLine(r, std::string("VER,1,FW=") + FW_VERSION_STRING + ";PROTO=A3;ROLE=MASTER"));
 
   r = command("GET,2,SETTINGS");
-  EXPECT(countPrefix(r, "CFG,2,") == 51);  // 50 settings + END
+  EXPECT(countPrefix(r, "CFG,2,") == 60);  // 59 settings + END
   EXPECT(hasLine(r, "CFG,2,MODE=HYBRID"));
   EXPECT(hasLine(r, "CFG,2,RESULTMULT=5.00"));
   EXPECT(hasLine(r, "CFG,2,END"));
   EXPECT(countPrefix(r, "CFG,2,SUPERDEBUG=") == 0);
+  EXPECT(hasLine(r, "CFG,2,IN39=BUTTON"));
+  EXPECT(hasLine(command("SET,30,IN4,CELLRISE"), "ACK,30,OK"));
+  EXPECT(hasLine(command("SET,31,IN4,ALGE"), "ACK,31,ERR,expected OFF|CELL|CELLRISE|BUTTON"));
+  EXPECT(hasLine(command("SET,32,IN4,OFF"), "ACK,32,OK"));
 
   EXPECT(hasLine(command("SET,3,TXPOWER,10"), "ACK,3,OK"));
   EXPECT(hasLine(command("SET,4,MODE,FOO"), "ACK,4,ERR,expected STRICT|HYBRID|NOCHIP"));
@@ -198,17 +202,17 @@ static void scenarioMaster() {
   deliver(frame(FrameType::SyncReply, kStartMac, 0, &reply, sizeof(reply)));
   runFor(15000);
   std::vector<DecodedFrame> cfgFrames = sentSince(s0, FrameType::ConfigValues);
-  EXPECT(cfgFrames.size() == 8);  // 22 values, 3 per frame
+  EXPECT(cfgFrames.size() == 11);  // 31 values, 3 per frame
   // A later mismatch (e.g. frames were lost) triggers a new broadcast.
   deliver(frame(FrameType::SyncReply, kStartMac, 0, &reply, sizeof(reply)));
   runFor(5000);
   cfgFrames = sentSince(s0, FrameType::ConfigValues);
-  EXPECT(cfgFrames.size() == 16);
+  EXPECT(cfgFrames.size() == 22);
   for (const DecodedFrame& f : cfgFrames) {
     ConfigValuesBody b;
     memcpy(&b, f.body, sizeof(b));
     EXPECT(b.configHash == settingsSyncHash());
-    EXPECT(b.total == 22);
+    EXPECT(b.total == 31);
   }
   EXPECT(countPrefix(displaySince(m0), "CLI,AA0000000001,1") == 1);
 
@@ -317,8 +321,8 @@ static void scenarioMaster() {
 
   // ----- Paraslalom -----
   EXPECT(hasLine(command("SET,13,TIMINGMODE,PARASLALOM"), "ACK,13,OK"));
-  runFor(11000);        // past PARACOOLDOWN from the mode change
-  sim::fallingEdge(0);  // PRG starts a heat on the master
+  runFor(11000);         // past PARACOOLDOWN from the mode change
+  sim::fallingEdge(39);  // a BUTTON input (IN39 by default) starts a heat, like PRG
   appLoop();
   runFor(14000);
   d0 = mark();

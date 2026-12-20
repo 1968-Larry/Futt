@@ -1,6 +1,6 @@
 # FUTT master ↔ display serial API
 
-Firmware 1.6.0. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
+Firmware 1.7.0. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
 
 **Contents**
 1. [Physical link](#1-physical-link)
@@ -97,7 +97,7 @@ See [4](#4-display--master).
 
 ### `VER,<seq>,...` — reply to `GET,<seq>,VERSION`
 ```
-VER,<seq>,FW=1.6.0;PROTO=A3;ROLE=MASTER
+VER,<seq>,FW=1.7.0;PROTO=A3;ROLE=MASTER
 ```
 `PROTO` is the LoRa protocol version (hex). All units must run firmware with the same value.
 
@@ -125,7 +125,7 @@ Reply to every `SET`. Reasons are short English text, e.g.
 - `unknown setting name`
 - `expected a whole number`, `expected a number`, `expected 0 or 1`
 - `must be between <min> and <max>` (every setting has a range, see [5](#5-settings))
-- `expected STRICT|HYBRID|NOCHIP`, `expected STANDARD|PARASLALOM|SPEED`
+- `expected STRICT|HYBRID|NOCHIP`, `expected STANDARD|PARASLALOM|SPEED`, `expected OFF|CELL|CELLRISE|BUTTON`
 - `must be one of the wired photocell GPIOs`, `must differ from PARALANEB` (etc.)
 - `radio.setOutputPower failed, code=<n>`
 - `expected a non-zero value to trigger a fetch`, `expected 1 to confirm`
@@ -269,6 +269,29 @@ Every setting is a row in one table in the firmware (`settings_table.cpp`): the 
 
 Photocell pins are `2, 3, 4, 5, 6, 7, 38, 39, 40`. Offer exactly these in a dropdown.
 
+### Trigger inputs
+
+What is wired to each input. *Client*: every unit uses the same table, so all units must be wired alike. A change takes effect at once, no restart. GPIO0 is not in the list: it is always the PRG button.
+
+| Name | Type | Default | Range | Description |
+|---|---|---|---|---|
+| `IN2` | text | `CELL` | `OFF` `CELL` `CELLRISE` `BUTTON` | GPIO2 (timing PCB: U6 OUT2) |
+| `IN3` | text | `CELL` | same | GPIO3 (U6 OUT1) |
+| `IN4` | text | `OFF` | same | GPIO4 (U1 OUT4) |
+| `IN5` | text | `CELL` | same | GPIO5 (U1 OUT3) |
+| `IN6` | text | `CELL` | same | GPIO6 (U1 OUT2) |
+| `IN7` | text | `CELL` | same | GPIO7 (U1 OUT1) |
+| `IN38` | text | `CELL` | same | GPIO38 (older units) |
+| `IN39` | text | `BUTTON` | same | GPIO39 (U6 OUT3) |
+| `IN40` | text | `BUTTON` | same | GPIO40 (U6 OUT4) |
+
+- `OFF`: ignored.
+- `CELL`: photocell, triggers on the falling edge (the opto board pulls the GPIO low when current flows through its input). `DEBOUNCE` applies.
+- `CELLRISE`: photocell that triggers on the rising edge instead, for a sensor whose output switches the other way.
+- `BUTTON`: a push button that works like the PRG button: a test photocell on START/SPLIT, the heat start in paraslalom on the master. Fixed 200 ms debounce.
+
+`PARALANEA/B` and `SPEEDGATE1/2` only trigger on an input that is set to `CELL` or `CELLRISE`.
+
 ### SUPERDEBUG
 
 | Name | Type | Default | Range | Description |
@@ -325,7 +348,7 @@ EVT,S 45.20 22
 
 ## 8. Paraslalom
 
-`TIMINGMODE=PARASLALOM`. Two lanes finish on the master (`PARALANEA`, `PARALANEB`), one shared start: a crossing from START or the master's PRG button. Nothing is stored. Split crossings are ignored in this mode.
+`TIMINGMODE=PARASLALOM`. Two lanes finish on the master (`PARALANEA`, `PARALANEB`), one shared start: a crossing from START or a button on the master (PRG or an input set to `BUTTON`). Nothing is stored. Split crossings are ignored in this mode.
 
 One line per heat:
 ```
@@ -386,7 +409,7 @@ Transfer is slow: about 80 bytes per second, so a full level-1 buffer (around 15
 ```
 Master → RDY,MASTER
 Display → GET,1,VERSION
-Master → VER,1,FW=1.6.0;PROTO=A3;ROLE=MASTER
+Master → VER,1,FW=1.7.0;PROTO=A3;ROLE=MASTER
 Display → GET,2,SETTINGS
 Master → CFG,2,MODE=HYBRID
          ... one line per setting ...
@@ -409,8 +432,8 @@ Master → EVT,17.19 *22
 ```
 Display → GET,3,PEERS
 Master → PEER,3,COUNT=2
-         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.6.0;CONFIG=OK
-         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.6.0;CONFIG=PENDING
+         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.7.0;CONFIG=OK
+         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.7.0;CONFIG=PENDING
 ```
 
 **Shrinking a table that holds more**

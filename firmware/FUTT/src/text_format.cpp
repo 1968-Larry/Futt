@@ -149,6 +149,23 @@ bool parseTimingMode(const char* text, TimingMode* out) {
   return false;
 }
 
+static const char* const kInputUseNames[] = {"OFF", "CELL", "CELLRISE", "BUTTON"};
+
+const char* inputUseName(InputUse use) {
+  uint8_t i = (uint8_t)use;
+  return i < 4 ? kInputUseNames[i] : "OFF";
+}
+
+bool parseInputUse(const char* text, InputUse* out) {
+  for (uint8_t i = 0; i < 4; i++) {
+    if (strcmp(text, kInputUseNames[i]) == 0) {
+      *out = (InputUse)i;
+      return true;
+    }
+  }
+  return false;
+}
+
 void copyText(char* dst, size_t dstLen, const char* src) {
   if (dstLen == 0) return;
   size_t n = strlen(src);

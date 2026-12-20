@@ -73,6 +73,10 @@ struct Config {
   uint32_t speedTimeoutMs;   // SPEEDTIMEOUT
   uint32_t speedCooldownMs;  // SPEEDCOOLDOWN
 
+  // Trigger inputs (synced): IN2, IN3, IN4, IN5, IN6, IN7, IN38, IN39,
+  // IN40, in the order of hwcfg::kInputPins
+  InputUse inputUse[9];
+
   // SUPERDEBUG
   int32_t superDebugLevel;  // SUPERDEBUG (hidden, synced, not saved)
   uint32_t sdTimeoutMs;     // SUPERDEBUGTIMEOUT

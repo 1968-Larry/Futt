@@ -19,6 +19,8 @@ struct SettingDef {
 #define G_CAP "Table sizes"
 #define G_PARA "Paraslalom"
 #define G_SPEED "Speed"
+#define G_INPUT "Trigger inputs"
+#define INPUT_CHOICES "OFF|CELL|CELLRISE|BUTTON"
 
 static const SettingKind I = SettingKind::Integer;
 static const SettingKind F = SettingKind::Decimal;
@@ -82,6 +84,16 @@ static const SettingDef kSettings[] = {
     {"SPEEDDIST", I, "20", G_SPEED, ""},
     {"SPEEDTIMEOUT", I, "10000", G_SPEED, ""},
     {"SPEEDCOOLDOWN", I, "2000", G_SPEED, ""},
+
+    {"IN2", C, "CELL", G_INPUT, INPUT_CHOICES},
+    {"IN3", C, "CELL", G_INPUT, INPUT_CHOICES},
+    {"IN4", C, "OFF", G_INPUT, INPUT_CHOICES},
+    {"IN5", C, "CELL", G_INPUT, INPUT_CHOICES},
+    {"IN6", C, "CELL", G_INPUT, INPUT_CHOICES},
+    {"IN7", C, "CELL", G_INPUT, INPUT_CHOICES},
+    {"IN38", C, "CELL", G_INPUT, INPUT_CHOICES},
+    {"IN39", C, "BUTTON", G_INPUT, INPUT_CHOICES},
+    {"IN40", C, "BUTTON", G_INPUT, INPUT_CHOICES},
 };
 
 static const int kCount = (int)(sizeof(kSettings) / sizeof(kSettings[0]));
