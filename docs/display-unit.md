@@ -11,7 +11,7 @@ Firmware in `firmware/FUTTDisplay`. It shows the master's results on a 64x32 LED
 | Display (Matrix Portal S3) | Master (Heltec V3) |
 |---|---|
 | GPIO8 (RX) | GPIO48 (TX), terminal U3 pin 1 |
-| GPIO18 (TX) | GPIO47 (RX), terminal U3 pin 2 |
+| GPIO18 (TX) | GPIO45 (RX), the DS3231's SDA pad (workaround, normally GPIO47 on terminal U3 pin 2) |
 | GND | GND |
 
 Both run 115200 baud (the display's baud rate can be changed on its web page). USB serial on the display is only for logging, and for typing test lines such as `EVT,38.09 22` as if they came from the master.

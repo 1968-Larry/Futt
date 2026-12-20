@@ -64,8 +64,17 @@ static const uint8_t kLoraSyncWord = 0x12;
 // PCB's terminal U3 (pin 1 = GPIO48, pin 2 = GPIO47). GPIO47 is the SPLIT
 // jumper on the other units; the master's role comes from its MAC, so it
 // never reads the jumper.
+//
+// WORKAROUND (Dec 2026): on the first timing PCB GPIO47 does not follow
+// its input (it reads low even when bridged to GPIO48), so the master
+// cannot receive from the display there. RX is temporarily moved to
+// GPIO45, the DS3231's SDA position on the PCB: wire the display's TX to
+// the RTC's SDA pad and leave the DS3231 module out. GPIO45 is a strapping
+// pin, but the Heltec V3's flash voltage is fixed in eFuse, so a high
+// level at boot is harmless (the same as the RTC's pull-up). To undo: set
+// kDisplayRxPin back to 47 and kRtcSdaPin back to 45.
 static const uint8_t kDisplayTxPin = 48;
-static const uint8_t kDisplayRxPin = 47;
+static const uint8_t kDisplayRxPin = 45;  // normally 47, see WORKAROUND above
 static const uint32_t kDisplayBaud = 115200;
 
 // DS3231 real-time clock (master only, optional). Its own I2C bus, separate
@@ -73,7 +82,10 @@ static const uint32_t kDisplayBaud = 115200;
 // fine on boards whose flash voltage is fixed in eFuse (the Heltec V3 is),
 // but GPIO46 high blocks USB download mode: unplug the RTC to flash over
 // USB, or update over WiFi (OTA).
-static const uint8_t kRtcSdaPin = 45;
+// WORKAROUND: SDA moved from 45 to the free GPIO42 while GPIO45 is the
+// display RX (see above). Without a DS3231 wired to GPIO42/46 the master
+// logs "No DS3231 found" and runs without RTC (time comes from the display).
+static const uint8_t kRtcSdaPin = 42;  // normally 45
 static const uint8_t kRtcSclPin = 46;
 static const uint32_t kRtcI2cHz = 100000;
 // How often the master re-reads the RTC and logs the time.
