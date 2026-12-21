@@ -10,6 +10,7 @@
 #include "local_settings.h"
 #include "logbuf.h"
 #include "master_settings.h"
+#include "menu.h"
 #include "net.h"
 #include "results.h"
 
@@ -316,7 +317,10 @@ static void handleAck(uint32_t seq, const String& rest) {
   String message = ok ? String("OK") : rest.substring(rest.indexOf(',') + 1);
   logLine("ACK", (ok ? "OK  [" : "ERR [") + name + "]" + (ok ? String("") : " " + message));
   int idx = msIndex(name);
-  if (idx >= 0) msSetAck(idx, ok, message);
+  if (idx >= 0) {
+    msSetAck(idx, ok, message);
+    menuOnAck(idx, ok, message);
+  }
 }
 
 void linkHandleLine(const String& raw) {
@@ -353,6 +357,24 @@ void linkHandleLine(const String& raw) {
   }
   if (line.startsWith("CLI,")) {
     handleClientPush(line.substring(4));
+    return;
+  }
+  if (line == "MENU,OPEN") {
+    menuOnOpen();
+    return;
+  }
+  if (line == "MENU,CLOSE") {
+    menuOnClose();
+    return;
+  }
+  if (line.startsWith("BTN,")) {
+    String rest = line.substring(4);
+    int comma = rest.indexOf(',');
+    if (comma > 0) menuOnButton(rest.substring(0, comma), rest.substring(comma + 1));
+    return;
+  }
+  if (line.startsWith("INP,")) {
+    menuOnInputs(line.substring(4));
     return;
   }
 

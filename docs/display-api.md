@@ -1,6 +1,6 @@
 # FUTT master ↔ display serial API
 
-Firmware 1.8.0. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
+Firmware 1.9.0. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
 
 **Contents**
 1. [Physical link](#1-physical-link)
@@ -15,6 +15,7 @@ Firmware 1.8.0. Reference for the external display's firmware: the physical link
 10. [Firmware update over WiFi (OTA)](#10-firmware-update-over-wifi-ota)
 11. [SUPERDEBUG](#11-superdebug)
 12. [Example flows](#12-example-flows)
+13. [Menu](#13-menu)
 
 ---
 
@@ -97,7 +98,7 @@ See [4](#4-display--master).
 
 ### `VER,<seq>,...` — reply to `GET,<seq>,VERSION`
 ```
-VER,<seq>,FW=1.8.0;PROTO=A3;ROLE=MASTER
+VER,<seq>,FW=1.9.0;PROTO=A3;ROLE=MASTER
 ```
 `PROTO` is the LoRa protocol version (hex). All units must run firmware with the same value.
 
@@ -119,6 +120,15 @@ Pushed whenever the number of racers on course changes (left start, finished, or
 
 ### `CLI,<mac>,<0|1>`
 Pushed when a unit comes online (`1`) or goes offline (`0`, nothing heard for `PEERTIMEOUT`).
+
+### `MENU,OPEN` / `MENU,CLOSE`
+The master's buttons drive a menu on the display, see [13](#13-menu). `MENU,OPEN` after a long press (1 s) on PRG; `MENU,CLOSE` when the master closes it itself (a minute without a button press). Not sent when the display closed it.
+
+### `BTN,<SEL|MINUS|PLUS>,<SHORT|LONG|REPEAT>`
+While the menu is open: a button press. `SHORT` at release; `LONG` once the button has been held (SEL 1 s, MINUS/PLUS 0.5 s); then `REPEAT` every 150 ms while MINUS/PLUS is still held.
+
+### `INP,<gpio>,<gpio>,...` / `INP,-`
+While the menu is open: the inputs (not `OFF`) whose opto is conducting (GPIO low), sent when it changes (checked every 200 ms). `-` = none.
 
 ### `ACK,<seq>,OK` / `ACK,<seq>,ERR,<reason>`
 Reply to every `SET`. Reasons are short English text, e.g.
@@ -176,6 +186,7 @@ These use the `SET` syntax but trigger an action. They are not settings and neve
 | `SET,<seq>,OTAMODE,1` | Firmware update over WiFi, see [10](#10-firmware-update-over-wifi-ota). `0` does nothing. |
 | `SET,<seq>,SUPERDEBUGFETCH,1` | Collect the SUPERDEBUG buffers, see [11](#11-superdebug). |
 | `SET,<seq>,CLOCK,<YYYY-MM-DDTHH:MM:SSZ>` | Sets the master's RTC (UTC; the `Z` may be left out) and clears its oscillator-stop flag. `ACK,<seq>,ERR,no RTC` without one. |
+| `SET,<seq>,MENU,0` | The display closed the menu; the buttons work in timing again. Other values: `ERR,expected 0 to close the menu`. |
 | `SET,<seq>,FACTORYRESET,1` | Erases the master's saved settings and restarts with defaults. Clients keep theirs until the master sends its (default) client settings. |
 
 ---
@@ -410,7 +421,7 @@ Transfer is slow: about 80 bytes per second, so a full level-1 buffer (around 15
 ```
 Master → RDY,MASTER
 Display → GET,1,VERSION
-Master → VER,1,FW=1.8.0;PROTO=A3;ROLE=MASTER
+Master → VER,1,FW=1.9.0;PROTO=A3;ROLE=MASTER
 Display → GET,2,SETTINGS
 Master → CFG,2,MODE=HYBRID
          ... one line per setting ...
@@ -433,8 +444,8 @@ Master → EVT,17.19 *22
 ```
 Display → GET,3,PEERS
 Master → PEER,3,COUNT=2
-         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.8.0;CONFIG=OK
-         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.8.0;CONFIG=PENDING
+         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.9.0;CONFIG=OK
+         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.9.0;CONFIG=PENDING
 ```
 
 **Shrinking a table that holds more**
@@ -444,3 +455,25 @@ Master → ACK,4,OK
          (restart)
 Master → RDY,MASTER
 ```
+
+---
+
+## 13. Menu
+
+The master has three buttons: **SEL** is the PRG button (GPIO0), **MINUS** and **PLUS** are the first and second input set to `BUTTON` (in the order 2, 3, 4, 5, 6, 7, 38, 39, 40 — GPIO39 and GPIO40 with the default settings). The menu itself runs on the display and is drawn on the panel over the result rows.
+
+**Menu closed.** A long press (1 s) on SEL opens it (`MENU,OPEN`). Every other press works as before (test photocell on START/SPLIT, heat start in paraslalom), but is acted on when the button is released — or, for MINUS/PLUS, once it has been held 0.5 s — with the time the button went down. So holding SEL to open the menu never starts a heat. An input that is `STARTIN` is always a start, never a menu button.
+
+**Menu open.** Presses go to the display as `BTN` and do nothing in timing.
+
+| Button | On a status page | On a setting |
+|---|---|---|
+| SEL short | next item | next item; an unsaved change is dropped |
+| SEL long | close | save the changed value (`SET` as from the web page, the result is shown); with nothing changed: close |
+| MINUS / PLUS | previous / next item | change the value (choices cycle). Held: repeats, 10× steps after 10 repeats |
+
+Closing from the display sends `SET,<seq>,MENU,0`. The display closes after 30 s without a press; the master after a minute.
+
+**Items** (only those for the current `TIMINGMODE`):
+- Status: clients online, timing (mode, match mode, racers on course, start source), inputs (live, from `INP`), WiFi and the display's IP address, firmware versions.
+- Settings: `TIMINGMODE`; standard: `MODE`, `STARTIN`, `MINTIME`, `NORMTIME`, `EXPECTEDMAXAGE`; paraslalom: `STARTIN`, `PARADNFMS`, `PARACOOLDOWN`; speed: `SPEEDDIST`, `SPEEDTIMEOUT`, `SPEEDCOOLDOWN`. Times are shown and stepped in seconds, `SPEEDDIST` in meters.

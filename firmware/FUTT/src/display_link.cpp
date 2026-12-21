@@ -13,6 +13,7 @@
 #include "device.h"
 #include "finish_station.h"
 #include "logging.h"
+#include "menu_buttons.h"
 #include "ota.h"
 #include "peers.h"
 #include "persist.h"
@@ -242,6 +243,22 @@ static void setClock(unsigned seq, const char* value) {
   }
 }
 
+void displaySendMenu(bool open) {
+  sendLine(open ? "MENU,OPEN" : "MENU,CLOSE");
+}
+
+void displaySendButton(const char* role, const char* action) {
+  char out[32];
+  snprintf(out, sizeof(out), "BTN,%s,%s", role, action);
+  sendLine(out);
+}
+
+void displaySendInputs(const char* list) {
+  char out[80];
+  snprintf(out, sizeof(out), "INP,%s", list);
+  sendLine(out);
+}
+
 // ---------- SET ----------
 
 // Commands that look like settings on the wire but trigger an action.
@@ -265,6 +282,15 @@ static bool handleTrigger(unsigned seq, const char* name, const char* value) {
     ackOk(seq);
     logMsg(LogCat::Display, "SET SUPERDEBUGFETCH = %s", value);
     superDebugStartFetch();
+    return true;
+  }
+  if (strcmp(name, "MENU") == 0) {
+    if (v != 0) {
+      ackErr(seq, "expected 0 to close the menu");
+      return true;
+    }
+    ackOk(seq);
+    menuCloseFromDisplay();
     return true;
   }
   if (strcmp(name, "CLOCK") == 0) {

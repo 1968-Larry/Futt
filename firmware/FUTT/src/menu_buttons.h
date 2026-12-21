@@ -1,0 +1,29 @@
+#pragma once
+// Master: the buttons also drive the menu on the display (see
+// docs/display-api.md, "Menu").
+//
+// SEL is the PRG button (GPIO0). MINUS and PLUS are the first and second
+// input set to BUTTON, in hwcfg::kInputPins order (GPIO39 and GPIO40 with
+// the default settings).
+//
+// Menu closed: a long press (1 s) on SEL opens it. Any other press is a
+// normal button trigger, stamped with the time the button went down and
+// acted on when it is released (or, for MINUS/PLUS, when it has been held
+// long), so a long press on SEL never starts a heat.
+// Menu open: every press goes to the display as BTN,<SEL|MINUS|PLUS>,
+// <SHORT|LONG|REPEAT> and does nothing in timing. While open the master
+// also sends which inputs are active (INP). The display closes the menu
+// (SET,<seq>,MENU,0); the master closes it itself after a minute without a
+// button press.
+
+#include <stdint.h>
+
+typedef void (*ButtonTriggerFn)(uint8_t pin, uint32_t pressLocalMs);
+
+void menuButtonsInit(ButtonTriggerFn onTrigger);
+// A button went down (from the interrupt, debounced), local millis().
+void menuButtonsOnPress(uint8_t pin, uint32_t pressLocalMs);
+void menuButtonsTick(uint32_t nowMs);
+
+bool menuIsOpen();
+void menuCloseFromDisplay();

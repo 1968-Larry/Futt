@@ -22,3 +22,10 @@ void panelAddLine(const String& text);
 // Status column: client indicator at the top, racers on course as dots
 // from the bottom (standard timing only).
 void panelSetStatus(ClientState clients, int racersOnCourse, bool showRacers);
+
+// Menu (src/menu.cpp): while shown it covers the result rows, which keep
+// updating underneath. Up to kMenuLines lines in the small font.
+static const int kMenuLines = 5;
+enum class MenuColor : uint8_t { Title, Text, Value, Pending, Good, Bad, Hint };
+void panelShowMenu(const String* lines, const MenuColor* colors, int count);
+void panelHideMenu();

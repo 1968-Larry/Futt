@@ -13,6 +13,7 @@
 #include "finish_station.h"
 #include "io.h"
 #include "logging.h"
+#include "menu_buttons.h"
 #include "oled.h"
 #include "peers.h"
 #include "persist.h"
@@ -273,6 +274,15 @@ static void haltWithError(const char* text) {
   while (true) delay(1000);
 }
 
+// Master: a button press that the menu passed on as a trigger.
+static void onMasterButton(uint8_t pin, uint32_t pressLocalMs) {
+  TriggerEvent ev;
+  ev.localMs = pressLocalMs;
+  ev.pin = pin;
+  ev.isButton = true;
+  onTrigger(ev);
+}
+
 void appSetup() {
   hwInitBoard();
 
@@ -314,6 +324,7 @@ void appSetup() {
 
   if (isMaster()) {
     displayLinkInit();
+    menuButtonsInit(onMasterButton);
     rtcInit();
   }
 
@@ -357,7 +368,16 @@ void appLoop() {
 
   // Triggers first: a crossing queued here goes out in this iteration.
   TriggerEvent ev;
-  while (ioTakeTrigger(&ev)) onTrigger(ev);
+  while (ioTakeTrigger(&ev)) {
+    // On the master the buttons also drive the display's menu: they are
+    // acted on at release (see menu_buttons.h). A STARTIN input is always
+    // a start, even when it is set to BUTTON.
+    if (isMaster() && ev.isButton && !(cfg.startIn != 0 && ev.pin == cfg.startIn)) {
+      menuButtonsOnPress(ev.pin, ev.localMs);
+    } else {
+      onTrigger(ev);
+    }
+  }
 
   radioLinkTick(millis());
   timeSyncTick(millis());
@@ -365,6 +385,7 @@ void appLoop() {
   bleTick(millis());
 
   if (isMaster()) {
+    menuButtonsTick(millis());
     finishTick(millis());
     specialTick(timeNow());
     displayLinkTick();

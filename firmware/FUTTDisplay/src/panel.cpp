@@ -14,6 +14,11 @@ static const int kRows = 4;
 static const int kRowHeight = 8;
 static String gRows[kRows];
 
+static bool gMenuShown = false;
+static String gMenuText[kMenuLines];
+static MenuColor gMenuColor[kMenuLines];
+static int gMenuCount = 0;
+
 static ClientState gClients = ClientState::None;
 static int gRacers = 0;
 static bool gShowRacers = true;
@@ -92,8 +97,44 @@ static void drawStatusColumn() {
   }
 }
 
+static uint16_t menuColor(MenuColor c) {
+  switch (c) {
+    case MenuColor::Title:
+      return gPanel->color565(255, 200, 0);
+    case MenuColor::Value:
+      return gPanel->color565(0, 255, 0);
+    case MenuColor::Pending:
+      return gPanel->color565(255, 140, 0);
+    case MenuColor::Good:
+      return gPanel->color565(0, 200, 255);
+    case MenuColor::Bad:
+      return gPanel->color565(255, 40, 40);
+    case MenuColor::Hint:
+      return gPanel->color565(100, 100, 100);
+    default:
+      return gPanel->color565(255, 255, 255);
+  }
+}
+
+static void drawMenu() {
+  gPanel->fillScreen(0);
+  gPanel->setFont(&TomThumb);
+  for (int i = 0; i < gMenuCount; i++) {
+    if (gMenuText[i].length() == 0) continue;
+    gPanel->setTextColor(menuColor(gMenuColor[i]));
+    gPanel->setCursor(0, 6 + i * 6);
+    gPanel->print(gMenuText[i]);
+  }
+  gPanel->setFont(nullptr);
+  gPanel->flipDMABuffer();
+}
+
 static void redraw() {
   if (gPanel == nullptr) return;
+  if (gMenuShown) {
+    drawMenu();
+    return;
+  }
   gPanel->setFont(nullptr);
   gPanel->fillScreen(0);
   static const uint8_t kAge[kRows][3] = {
@@ -128,5 +169,27 @@ void panelSetStatus(ClientState clients, int racersOnCourse, bool showRacers) {
   gClients = clients;
   gRacers = racersOnCourse;
   gShowRacers = showRacers;
+  redraw();
+}
+
+void panelShowMenu(const String* lines, const MenuColor* colors, int count) {
+  if (count > kMenuLines) count = kMenuLines;
+  bool same = gMenuShown && count == gMenuCount;
+  for (int i = 0; i < count && same; i++) {
+    same = gMenuText[i] == lines[i] && gMenuColor[i] == colors[i];
+  }
+  if (same) return;
+  for (int i = 0; i < count; i++) {
+    gMenuText[i] = lines[i];
+    gMenuColor[i] = colors[i];
+  }
+  gMenuCount = count;
+  gMenuShown = true;
+  redraw();
+}
+
+void panelHideMenu() {
+  if (!gMenuShown) return;
+  gMenuShown = false;
   redraw();
 }

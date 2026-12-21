@@ -275,6 +275,58 @@ int main(int argc, char** argv) {
   }
   EXPECT(clockSet);
 
+  // Menu driven by the master's buttons.
+  auto shownHas = [](const std::string& prefix) {
+    for (const std::string& l : gLastPanel->shown) {
+      if (l.compare(0, prefix.size(), prefix) == 0) return true;
+    }
+    return false;
+  };
+  fromMaster("MENU,OPEN");
+  EXPECT(shownHas("1/11 Clients"));
+  for (int i = 0; i < 2; i++) fromMaster("BTN,SEL,SHORT");
+  fromMaster("INP,2,39");
+  EXPECT(shownHas("3/11 Inputs"));
+  EXPECT(shownHas("2 39"));
+  fromMaster("BTN,MINUS,SHORT");  // status page: back one item
+  EXPECT(shownHas("2/11 Timing"));
+  for (int i = 0; i < 4; i++) fromMaster("BTN,SEL,SHORT");
+  EXPECT(shownHas("6/11 Time mode"));
+  fromMaster("BTN,PLUS,SHORT");
+  EXPECT(shownHas("> PARASLALOM"));
+  EXPECT(shownHas("hold SEL: save"));
+  fromMaster("BTN,SEL,SHORT");  // not saved: dropped, next item
+  EXPECT(shownHas("7/11 Match mode"));
+  for (int i = 0; i < 3; i++) fromMaster("BTN,SEL,SHORT");
+  EXPECT(shownHas("10/11 Norm time"));
+  EXPECT(shownHas("> 120 s"));
+  fromMaster("BTN,PLUS,SHORT");
+  EXPECT(shownHas("> 121 s"));
+  m = outMark();
+  fromMaster("BTN,SEL,LONG");  // save
+  runFor(100);
+  std::string saveSeq;
+  for (const std::string& l : sentSince(m)) {
+    if (contains(l, ",NORMTIME,121000")) saveSeq = l.substr(4, l.find(',', 4) - 4);
+  }
+  EXPECT(!saveSeq.empty());
+  EXPECT(shownHas("Sending..."));
+  fromMaster("ACK," + saveSeq + ",OK");
+  EXPECT(shownHas("Saved"));
+  EXPECT(shownHas("> 121 s"));
+  m = outMark();
+  fromMaster("BTN,SEL,LONG");  // nothing to save: close, and tell the master
+  runFor(100);
+  EXPECT(sentLineMatching(sentSince(m), "SET,", ",MENU,0"));
+  EXPECT(!shownHas("10/11"));
+  // Idle: closes by itself after 30 s.
+  fromMaster("MENU,OPEN");
+  EXPECT(shownHas("1/11 Clients"));
+  m = outMark();
+  runFor(30100);
+  EXPECT(sentLineMatching(sentSince(m), "SET,", ",MENU,0"));
+  EXPECT(!shownHas("1/11 Clients"));
+
   // Restart from the web page, after the reply has gone out.
   EXPECT(gLastWebServer->request("/restart", {}));
   EXPECT(gLastWebServer->status == 200 && !sim::restarted);

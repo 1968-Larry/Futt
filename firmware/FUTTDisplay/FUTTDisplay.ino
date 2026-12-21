@@ -12,6 +12,7 @@
 #include "src/logbuf.h"
 #include "src/master_link.h"
 #include "src/master_settings.h"
+#include "src/menu.h"
 #include "src/net.h"
 #include "src/panel.h"
 #include "src/results.h"
@@ -77,6 +78,7 @@ void loop() {
   webTick();
   netTick();
   resultsTick(now);
+  menuTick(now);
   pollUsbSerial();
   delay(2);
 }

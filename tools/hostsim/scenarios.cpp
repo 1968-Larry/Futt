@@ -369,6 +369,44 @@ static void scenarioMaster() {
   if (ev.size() == 1) EXPECT(ev[0].compare(0, 5, "25.00") == 0);
   EXPECT(hasLine(command("SET,17,STARTIN,0"), "ACK,17,OK"));
 
+  // ----- Menu: the master's buttons drive the display's menu -----
+  d0 = mark();
+  sim::fallingEdge(0);  // short PRG with the menu closed: no menu traffic
+  runFor(300);
+  EXPECT(!hasLine(displaySince(d0), "MENU,OPEN"));
+  sim::setPinLevel(0, LOW);  // hold PRG: opens the menu after 1 s
+  sim::fallingEdge(0);
+  runFor(1100);
+  sim::setPinLevel(0, HIGH);
+  runFor(100);
+  std::vector<std::string> menu = displaySince(d0);
+  EXPECT(hasLine(menu, "MENU,OPEN"));
+  EXPECT(hasLine(menu, "INP,-"));
+  EXPECT(!hasLine(menu, "BTN,SEL,LONG"));  // the opening press is not passed on
+  d0 = mark();
+  sim::fallingEdge(40);  // PLUS
+  runFor(100);
+  sim::setPinLevel(39, LOW);  // hold MINUS: LONG, then REPEAT
+  sim::fallingEdge(39);
+  runFor(900);
+  sim::setPinLevel(39, HIGH);
+  runFor(100);
+  sim::fallingEdge(0);  // SEL
+  runFor(100);
+  menu = displaySince(d0);
+  EXPECT(hasLine(menu, "BTN,PLUS,SHORT"));
+  EXPECT(hasLine(menu, "BTN,MINUS,LONG"));
+  EXPECT(hasLine(menu, "BTN,MINUS,REPEAT"));
+  EXPECT(hasLine(menu, "INP,39"));
+  EXPECT(hasLine(menu, "BTN,SEL,SHORT"));
+  EXPECT(hasLine(command("SET,41,MENU,0"), "ACK,41,OK"));
+  EXPECT(hasLine(command("SET,42,MENU,1"), "ACK,42,ERR,expected 0 to close the menu"));
+  d0 = mark();
+  runFor(300);
+  sim::fallingEdge(40);  // menu closed again: no BTN
+  runFor(100);
+  EXPECT(!hasLine(displaySince(d0), "BTN,PLUS,SHORT"));
+
   // ----- SUPERDEBUG fetch from START -----
   // Keep START online first.
   deliver(frame(FrameType::SyncReply, kStartMac, 0, &reply, sizeof(reply)));
