@@ -1,6 +1,6 @@
 # FUTT master ↔ display serial API
 
-Firmware 1.9.0. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
+Firmware 1.10.0. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
 
 **Contents**
 1. [Physical link](#1-physical-link)
@@ -98,7 +98,7 @@ See [4](#4-display--master).
 
 ### `VER,<seq>,...` — reply to `GET,<seq>,VERSION`
 ```
-VER,<seq>,FW=1.9.0;PROTO=A3;ROLE=MASTER
+VER,<seq>,FW=1.10.0;PROTO=A3;ROLE=MASTER
 ```
 `PROTO` is the LoRa protocol version (hex). All units must run firmware with the same value.
 
@@ -421,7 +421,7 @@ Transfer is slow: about 80 bytes per second, so a full level-1 buffer (around 15
 ```
 Master → RDY,MASTER
 Display → GET,1,VERSION
-Master → VER,1,FW=1.9.0;PROTO=A3;ROLE=MASTER
+Master → VER,1,FW=1.10.0;PROTO=A3;ROLE=MASTER
 Display → GET,2,SETTINGS
 Master → CFG,2,MODE=HYBRID
          ... one line per setting ...
@@ -444,8 +444,8 @@ Master → EVT,17.19 *22
 ```
 Display → GET,3,PEERS
 Master → PEER,3,COUNT=2
-         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.9.0;CONFIG=OK
-         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.9.0;CONFIG=PENDING
+         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.10.0;CONFIG=OK
+         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.10.0;CONFIG=PENDING
 ```
 
 **Shrinking a table that holds more**
@@ -462,7 +462,7 @@ Master → RDY,MASTER
 
 The master has three buttons: **SEL** is the PRG button (GPIO0), **MINUS** and **PLUS** are the first and second input set to `BUTTON` (in the order 2, 3, 4, 5, 6, 7, 38, 39, 40 — GPIO39 and GPIO40 with the default settings). The menu itself runs on the display and is drawn on the panel over the result rows.
 
-**Menu closed.** A long press (1 s) on SEL opens it (`MENU,OPEN`). Every other press works as before (test photocell on START/SPLIT, heat start in paraslalom), but is acted on when the button is released — or, for MINUS/PLUS, once it has been held 0.5 s — with the time the button went down. So holding SEL to open the menu never starts a heat. An input that is `STARTIN` is always a start, never a menu button.
+**Menu closed.** A long press (1 s) on SEL opens it (`MENU,OPEN`). In standard timing MINUS is a manual start (like `STARTIN`: no tag) and PLUS a manual finish; in paraslalom SEL and MINUS start a heat; otherwise a press is only logged. Presses are acted on when the button is released — or, for MINUS/PLUS, once it has been held 0.5 s — with the time the button went down. So holding SEL to open the menu never starts a heat. An input that is `STARTIN` is always a start, never a menu button.
 
 **Menu open.** Presses go to the display as `BTN` and do nothing in timing.
 
@@ -476,4 +476,5 @@ Closing from the display sends `SET,<seq>,MENU,0`. The display closes after 30 s
 
 **Items** (only those for the current `TIMINGMODE`):
 - Status: clients online, timing (mode, match mode, racers on course, start source), inputs (live, from `INP`), WiFi and the display's IP address, firmware versions.
-- Settings: `TIMINGMODE`; standard: `MODE`, `STARTIN`, `MINTIME`, `NORMTIME`, `EXPECTEDMAXAGE`; paraslalom: `STARTIN`, `PARADNFMS`, `PARACOOLDOWN`; speed: `SPEEDDIST`, `SPEEDTIMEOUT`, `SPEEDCOOLDOWN`. Times are shown and stepped in seconds, `SPEEDDIST` in meters.
+- Settings: `TIMINGMODE`; standard: `MODE`, `STARTIN`, `MINTIME`, `NORMTIME`, `EXPECTEDMAXAGE`; paraslalom: `STARTIN`, `PARALANEA`, `PARALANEB`, `PARADNFMS`, `PARACOOLDOWN`; speed: `SPEEDGATE1`, `SPEEDGATE2`, `SPEEDDIST`, `SPEEDTIMEOUT`, `SPEEDCOOLDOWN`. Times are shown and stepped in seconds, `SPEEDDIST` in meters.
+- Inputs (`STARTIN`, lanes, gates) are shown by the socket they are wired to on the box and only those are offered: GPIO7/6/5 = ALGE 1/2/3, GPIO3/2 = Omron 1/2 (`STARTIN` also LoRa). The web page offers every input.

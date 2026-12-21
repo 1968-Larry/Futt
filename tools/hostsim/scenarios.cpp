@@ -407,6 +407,17 @@ static void scenarioMaster() {
   runFor(100);
   EXPECT(!hasLine(displaySince(d0), "BTN,PLUS,SHORT"));
 
+  // Menu closed, standard timing: MINUS = manual start, PLUS = manual finish.
+  d0 = mark();
+  sim::fallingEdge(39);
+  runFor(11000);
+  sim::fallingEdge(40);
+  runFor(500);
+  ev = eventsOnly(displaySince(d0));
+  printLines("manual start/finish", ev);
+  EXPECT(ev.size() == 1);
+  if (ev.size() == 1) EXPECT(ev[0].compare(0, 5, "11.00") == 0);
+
   // ----- SUPERDEBUG fetch from START -----
   // Keep START online first.
   deliver(frame(FrameType::SyncReply, kStartMac, 0, &reply, sizeof(reply)));

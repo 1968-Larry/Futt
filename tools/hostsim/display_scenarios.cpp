@@ -297,7 +297,16 @@ int main(int argc, char** argv) {
   EXPECT(shownHas("hold SEL: save"));
   fromMaster("BTN,SEL,SHORT");  // not saved: dropped, next item
   EXPECT(shownHas("7/11 Match mode"));
-  for (int i = 0; i < 3; i++) fromMaster("BTN,SEL,SHORT");
+  fromMaster("BTN,SEL,SHORT");
+  EXPECT(shownHas("8/11 Start in"));
+  EXPECT(shownHas("> LoRa (START)"));
+  fromMaster("BTN,PLUS,SHORT");  // inputs by socket name
+  EXPECT(shownHas("> ALGE 1"));
+  fromMaster("BTN,MINUS,SHORT");
+  fromMaster("BTN,MINUS,SHORT");  // wraps to the last socket
+  EXPECT(shownHas("> Omron 2"));
+  fromMaster("BTN,SEL,SHORT");
+  for (int i = 0; i < 1; i++) fromMaster("BTN,SEL,SHORT");
   EXPECT(shownHas("10/11 Norm time"));
   EXPECT(shownHas("> 120 s"));
   fromMaster("BTN,PLUS,SHORT");

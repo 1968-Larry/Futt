@@ -16,7 +16,7 @@ static const uint32_t kReleaseMs = 30;    // released = high this long
 static const uint32_t kIdleCloseMs = 60000;
 static const uint32_t kInputsPollMs = 200;
 
-enum class BtnRole : uint8_t { None, Sel, Minus, Plus };
+typedef MenuButton BtnRole;
 
 struct BtnState {
   uint8_t pin;
@@ -51,6 +51,10 @@ static BtnRole roleOf(uint8_t pin) {
     n++;
   }
   return BtnRole::None;
+}
+
+MenuButton menuButtonRole(uint8_t pin) {
+  return roleOf(pin);
 }
 
 static const char* roleName(BtnRole role) {

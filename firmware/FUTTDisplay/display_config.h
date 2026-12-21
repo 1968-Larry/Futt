@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define DISPLAY_FW_VERSION "1.7.0"
+#define DISPLAY_FW_VERSION "1.8.0"
 
 namespace dcfg {
 

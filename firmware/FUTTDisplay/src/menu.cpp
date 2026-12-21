@@ -42,8 +42,12 @@ static const MenuItem kItems[] = {
     {ItemType::Setting, "Min time", "MINTIME", kStd, 1000, 0, 1000, "s"},
     {ItemType::Setting, "Norm time", "NORMTIME", kStd, 1000, 0, 1000, "s"},
     {ItemType::Setting, "Max course", "EXPECTEDMAXAGE", kStd, 1000, 0, 10000, "s"},
+    {ItemType::Setting, "Lane A", "PARALANEA", kPara, 0, 0, 0, ""},
+    {ItemType::Setting, "Lane B", "PARALANEB", kPara, 0, 0, 0, ""},
     {ItemType::Setting, "Max gap", "PARADNFMS", kPara, 1000, 1, 100, "s"},
     {ItemType::Setting, "Cooldown", "PARACOOLDOWN", kPara, 1000, 0, 1000, "s"},
+    {ItemType::Setting, "Gate 1", "SPEEDGATE1", kSpeed, 0, 0, 0, ""},
+    {ItemType::Setting, "Gate 2", "SPEEDGATE2", kSpeed, 0, 0, 0, ""},
     {ItemType::Setting, "Gate dist", "SPEEDDIST", kSpeed, 10, 1, 1, "m"},
     {ItemType::Setting, "Timeout", "SPEEDTIMEOUT", kSpeed, 1000, 0, 1000, "s"},
     {ItemType::Setting, "Cooldown", "SPEEDCOOLDOWN", kSpeed, 1000, 1, 500, "s"},
@@ -110,10 +114,34 @@ static String settingValue(const MenuItem& it) {
   return gPending.length() > 0 ? gPending : msValue(idx);
 }
 
-static String formatValue(const MenuItem& it, const String& raw) {
-  if (strcmp(it.setting, "STARTIN") == 0) {
-    return raw == "0" ? String("LoRa (START)") : "GPIO" + raw;
+// Inputs are shown by the socket they are wired to on the box (the
+// timing PCB's default wiring) and only those are offered in the menu; the
+// web page still offers every input GPIO.
+struct InputName {
+  const char* gpio;
+  const char* name;
+};
+static const InputName kInputNames[] = {
+    {"7", "ALGE 1"}, {"6", "ALGE 2"}, {"5", "ALGE 3"}, {"3", "Omron 1"}, {"2", "Omron 2"},
+};
+static const char* const kInputOptions = "7|6|5|3|2";
+static const char* const kStartOptions = "0|7|6|5|3|2";
+
+static bool isInputSetting(const MenuItem& it) {
+  return strcmp(it.setting, "STARTIN") == 0 || strncmp(it.setting, "PARALANE", 8) == 0 ||
+         strncmp(it.setting, "SPEEDGATE", 9) == 0;
+}
+
+static String inputName(const String& raw) {
+  if (raw == "0") return "LoRa (START)";
+  for (const InputName& n : kInputNames) {
+    if (raw == n.gpio) return n.name;
   }
+  return "GPIO" + raw;
+}
+
+static String formatValue(const MenuItem& it, const String& raw) {
+  if (isInputSetting(it)) return inputName(raw);
   if (it.divisor == 0) return raw;
   double v = (double)raw.toInt() / (double)it.divisor;
   return String(v, (unsigned int)it.decimals) + " " + it.unit;
@@ -127,6 +155,9 @@ static void change(int direction) {
   String next;
   if (msKind(idx) == SettingKind::Choice) {
     String choices = msChoices(idx);
+    if (isInputSetting(it)) {
+      choices = strcmp(it.setting, "STARTIN") == 0 ? kStartOptions : kInputOptions;
+    }
     int count = 1;
     for (unsigned i = 0; i < choices.length(); i++) {
       if (choices[i] == '|') count++;
@@ -209,7 +240,7 @@ static void render(uint32_t nowMs) {
       lines[1] = tm >= 0 ? msValue(tm) : String("?");
       colors[1] = MenuColor::Value;
       String start =
-          si >= 0 && msValue(si) != "0" ? "Start GPIO" + msValue(si) : String("Start LoRa");
+          si >= 0 && msValue(si) != "0" ? "Start " + inputName(msValue(si)) : String("Start LoRa");
       if (mode == kStd) {
         lines[2] = "Match " + (mm >= 0 ? msValue(mm) : String("?"));
         lines[3] = "On course " + String(linkRacersOnCourse());

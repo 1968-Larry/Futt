@@ -246,8 +246,18 @@ static void onTrigger(const TriggerEvent& ev) {
     return;
   }
   if (ev.isButton) {
-    if (cfg.timingMode == TimingMode::Paraslalom) {
+    // Menu closed: MINUS is a manual start, PLUS a manual finish (standard
+    // timing). In paraslalom PRG and MINUS start a heat.
+    MenuButton button = menuButtonRole(ev.pin);
+    if (cfg.timingMode == TimingMode::Paraslalom && button != MenuButton::Plus) {
       specialOnStart(syncedMs, ev.pin == hwcfg::kButtonPin ? "master PRG button" : "master button");
+    } else if (cfg.timingMode == TimingMode::Standard && button == MenuButton::Minus) {
+      logMsg(LogCat::Crossing, "Manual start (MINUS button, GPIO%u)", ev.pin);
+      onLocalStart(syncedMs, ev.pin);
+    } else if (cfg.timingMode == TimingMode::Standard && button == MenuButton::Plus) {
+      logMsg(LogCat::Crossing, "Manual finish (PLUS button, GPIO%u)", ev.pin);
+      oledSetLastEvent("Finish button");
+      finishOnTrigger(syncedMs, ev.pin);
     } else {
       logMsg(LogCat::System, "Button GPIO%u on the master at %lu ms (not used in %s mode)", ev.pin,
              (unsigned long)syncedMs, timingModeName(cfg.timingMode));

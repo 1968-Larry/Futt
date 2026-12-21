@@ -18,6 +18,11 @@
 
 #include <stdint.h>
 
+enum class MenuButton : uint8_t { None, Sel, Minus, Plus };
+
+// Which menu button a pin is (MINUS/PLUS follow the IN<gpio>=BUTTON inputs).
+MenuButton menuButtonRole(uint8_t pin);
+
 typedef void (*ButtonTriggerFn)(uint8_t pin, uint32_t pressLocalMs);
 
 void menuButtonsInit(ButtonTriggerFn onTrigger);
