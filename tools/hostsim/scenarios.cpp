@@ -476,6 +476,14 @@ static void scenarioMaster() {
   EXPECT(hasLine(command("SET,43,CLOCK,2026-02-29T00:00:00Z"),
                  "ACK,43,ERR,expected YYYY-MM-DDTHH:MM:SSZ"));
   EXPECT(hasLine(command("SET,44,CLOCK,soon"), "ACK,44,ERR,expected YYYY-MM-DDTHH:MM:SSZ"));
+
+  // Units that fall silent are reported offline to the display.
+  runFor(100000);
+  std::vector<std::string> all = displaySince(0);
+  printf("  CLI offline pushes: START %d, SPLIT %d\n", countPrefix(all, "CLI,AA0000000001,0"),
+         countPrefix(all, "CLI,AA0000000002,0"));
+  EXPECT(countPrefix(all, "CLI,AA0000000001,0") >= 1);
+  EXPECT(countPrefix(all, "CLI,AA0000000002,0") >= 1);
 }
 
 // ---------- START ----------
