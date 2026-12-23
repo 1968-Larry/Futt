@@ -4,8 +4,8 @@
 // the master by every client (see GET,<seq>,PEERS on the display link).
 #define FW_VERSION_MAJOR 1
 #define FW_VERSION_MINOR 10
-#define FW_VERSION_PATCH 1
-#define FW_VERSION_STRING "1.10.1"
+#define FW_VERSION_PATCH 2
+#define FW_VERSION_STRING "1.10.2"
 
 // LoRa frame format version. It is the first byte of every frame. Units
 // running a different value cannot understand each other, so ALL units

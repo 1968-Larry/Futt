@@ -27,6 +27,11 @@ static volatile uint32_t gInRestSinceMs[kInputs];  // back at rest since
 static volatile uint8_t gInActiveLevel[kInputs];
 static bool gInAttached[kInputs];
 
+// No trigger counts until the inputs have settled after (re)configuring:
+// at power-on the opto outputs and pull-ups can glitch once.
+static const uint32_t kSettleMs = 1000;
+static volatile uint32_t gReadyAtMs = 0;
+
 // Pin level inside the interrupt, without calling into flash.
 static inline int IRAM_ATTR readLevel(uint8_t pin) {
 #if defined(ARDUINO_ARCH_ESP32) && defined(GPIO_IN1_REG)
@@ -39,6 +44,7 @@ static inline int IRAM_ATTR readLevel(uint8_t pin) {
 
 static void IRAM_ATTR onButton() {
   uint32_t now = millis();
+  if ((int32_t)(now - gReadyAtMs) < 0) return;
   if (now - gButtonLastEdgeMs < hwcfg::kButtonDebounceMs) return;
   gButtonLastEdgeMs = now;
   gButtonMs = now;
@@ -67,6 +73,7 @@ static void IRAM_ATTR onInput(void* arg) {
   }
   if (gInActive[index]) return;
   gInActive[index] = true;
+  if ((int32_t)(now - gReadyAtMs) < 0) return;  // still settling
   if (now - gInRestSinceMs[index] < cfg.rearmMs) return;
   uint32_t debounce = gInIsButton[index] ? hwcfg::kButtonDebounceMs : cfg.debounceMs;
   if (now - gInLastEdgeMs[index] < debounce) return;
@@ -86,6 +93,7 @@ Role ioDetectRole(RoleChoice choice, bool macIsDefaultMaster) {
 }
 
 void ioApplyInputs() {
+  gReadyAtMs = millis() + kSettleMs;
   char cells[64] = "";
   char buttons[64] = "";
   int cellsUsed = 0;
@@ -126,6 +134,7 @@ void ioApplyInputs() {
 }
 
 void ioInit() {
+  gReadyAtMs = millis() + kSettleMs;
   pinMode(hwcfg::kButtonPin, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(hwcfg::kButtonPin), onButton, FALLING);
   ioApplyInputs();

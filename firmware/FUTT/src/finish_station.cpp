@@ -13,6 +13,7 @@
 #include "settings_hooks.h"
 #include "settings_table.h"
 #include "text_format.h"
+#include "time_sync.h"
 
 static ExpectedQueue gQueue;
 static ResultStore gResults;
@@ -61,6 +62,16 @@ static MatchMode matchMode() {
 }
 
 void finishOnStartCrossing(const CrossingBody& body) {
+  // A start stamped in the future, or older than EXPECTEDMAXAGE, is left
+  // over from before the master restarted (a START resending a crossing
+  // the old master never acknowledged): its time means nothing now.
+  uint32_t now = timeNow();
+  int32_t age = (int32_t)(now - body.syncedTime);
+  if (age < -1000 || age > (int32_t)cfg.expectedMaxAgeMs) {
+    logMsg(LogCat::Queue, "DISCARDED: start stamped %ld ms %s - from before a restart?",
+           (long)(age < 0 ? -age : age), age < 0 ? "in the future" : "ago");
+    return;
+  }
   ExpectedRacer r;
   memset(&r, 0, sizeof(r));
   r.hasBeacon = (body.flags & kCrossHasBeacon) != 0;

@@ -4,7 +4,7 @@
 
 ## 1. Vad FUTT är
 
-FUTT (Free Universal Training Timer) är ett tidtagningssystem med fotoceller för träning, byggt för alpint men användbart på alla banor där åkarna startar en i taget och inte kör om varandra. Det är inte gjort för tävling. Manualen gäller master 1.10.1 och display 1.8.1.
+FUTT (Free Universal Training Timer) är ett tidtagningssystem med fotoceller för träning, byggt för alpint men användbart på alla banor där åkarna startar en i taget och inte kör om varandra. Det är inte gjort för tävling. Manualen gäller master 1.10.2 och display 1.8.1.
 
 Vid målet står en enda låda, målenheten. Den innehåller två separata delar, mastern och displayen. De har var sitt kort och var sin firmware och är kopplade till varandra med en kabel inne i lådan. Till målenheten kan upp till två trådlösa enheter anslutas. Bara mastern är nödvändig.
 

@@ -21,6 +21,7 @@
 #include "settings_table.h"
 #include "sim.h"
 #include "text_format.h"
+#include "time_sync.h"
 #include "unit_setup.h"
 #include "version.h"
 
@@ -418,6 +419,22 @@ static void scenarioMaster() {
   printLines("manual start/finish", ev);
   EXPECT(ev.size() == 1);
   if (ev.size() == 1) EXPECT(ev[0].compare(0, 5, "11.00") == 0);
+
+  // A start left over from before a master restart (stamped in the
+  // future, or far in the past) is not queued.
+  {
+    CrossingBody stale;
+    memset(&stale, 0, sizeof(stale));
+    stale.role = (uint8_t)Role::Start;
+    stale.margin = kNoMargin;
+    stale.syncedTime = timeNow() + 600000;
+    d0 = mark();
+    deliver(frame(FrameType::Crossing, kStartMac, 900, &stale, sizeof(stale)));
+    stale.syncedTime = timeNow() - 700000;
+    deliver(frame(FrameType::Crossing, kStartMac, 901, &stale, sizeof(stale)));
+    runFor(200);
+    EXPECT(countPrefix(displaySince(d0), "QUE,") == 0);
+  }
 
   // ----- SUPERDEBUG fetch from START -----
   // Keep START online first.
