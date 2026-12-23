@@ -9,6 +9,14 @@ Photocell timing for training – built for alpine skiing, usable for any course
 
 One firmware runs on all units; the role is chosen at power-on.
 
+## The finish unit
+
+At the finish there is one box, the **finish unit**. It holds two separate parts: the **master** (Heltec WiFi LoRa 32 V3, `firmware/FUTT`) and the **results display** (Adafruit Matrix Portal S3 with a 64x32 HUB75 panel, `firmware/FUTTDisplay`). Each has its own board and its own firmware, and they talk over a serial cable inside the box. The photocell sockets (3 ALGE banana-jack pairs, 2 Omron) are on one side, the three buttons (PRG, minus, plus) on the other, and the 18 V Milwaukee battery mounts on the back.
+
+![The finish unit: photocell sockets on one side, three buttons on the other, battery mount on the back](docs/images/enclosure.png)
+
+A user manual in Swedish is in [docs/manual-sv.md](docs/manual-sv.md).
+
 Besides standard timing the master has a **paraslalom** mode and a **speed** mode:
 
 - **Paraslalom** – two lanes finishing on the master, one shared start. The start comes from START or a button on the master (PRG or an input set to `BUTTON`). Without a start the winner and the margin are still shown, only the winner's time is replaced by `WIN`.
