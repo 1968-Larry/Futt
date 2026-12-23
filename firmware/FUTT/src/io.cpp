@@ -30,6 +30,12 @@ static bool gInAttached[kInputs];
 // No trigger counts until the inputs have settled after (re)configuring:
 // at power-on the opto outputs and pull-ups can glitch once.
 static const uint32_t kSettleMs = 1000;
+
+// The PRG button (GPIO0) must still be down this long after its edge to
+// count. On the Heltec V3 the USB serial chip's auto-reset circuit pulls
+// GPIO0 low for a moment when a computer opens the serial port; a real
+// press is always longer. The trigger time is still the edge.
+static const uint32_t kPrgMinPressMs = 20;
 static volatile uint32_t gReadyAtMs = 0;
 
 // Pin level inside the interrupt, without calling into flash.
@@ -141,14 +147,19 @@ void ioInit() {
 }
 
 bool ioTakeTrigger(TriggerEvent* event) {
-  if (gButtonFlag) {
+  if (gButtonFlag && millis() - gButtonMs >= kPrgMinPressMs) {
     noInterrupts();
-    event->localMs = gButtonMs;
+    uint32_t pressMs = gButtonMs;
     gButtonFlag = false;
     interrupts();
-    event->pin = hwcfg::kButtonPin;
-    event->isButton = true;
-    return true;
+    if (digitalRead(hwcfg::kButtonPin) == LOW) {
+      event->localMs = pressMs;
+      event->pin = hwcfg::kButtonPin;
+      event->isButton = true;
+      return true;
+    }
+    logMsg(LogCat::System, "PRG (GPIO0) low for under %lu ms - ignored (USB serial port opened?)",
+           (unsigned long)kPrgMinPressMs);
   }
   for (int i = 0; i < kInputs; i++) {
     if (!gInFlag[i]) continue;

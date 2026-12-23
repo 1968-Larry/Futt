@@ -148,6 +148,14 @@ static std::string raceTime(uint32_t ms) {
 
 // ---------- Master ----------
 
+// A real press of PRG: down long enough to count (a short pulse on GPIO0
+// is the USB serial chip, not a person).
+static void pressPrg() {
+  sim::setPinLevel(0, LOW);
+  runFor(30);
+  sim::setPinLevel(0, HIGH);
+}
+
 static void scenarioMaster() {
   sim::setMac(kMasterMac);
   // A DS3231 as it comes up after losing all power: 2000-01-01, stop flag set.
@@ -373,7 +381,7 @@ static void scenarioMaster() {
 
   // ----- Menu: the master's buttons drive the display's menu -----
   d0 = mark();
-  sim::fallingEdge(0);  // short PRG with the menu closed: no menu traffic
+  pressPrg();  // short PRG with the menu closed: no menu traffic
   runFor(300);
   EXPECT(!hasLine(displaySince(d0), "MENU,OPEN"));
   sim::setPinLevel(0, LOW);  // hold PRG: opens the menu after 1 s
@@ -393,7 +401,7 @@ static void scenarioMaster() {
   runFor(900);
   sim::setPinLevel(39, HIGH);
   runFor(100);
-  sim::fallingEdge(0);  // SEL
+  pressPrg();  // SEL
   runFor(100);
   menu = displaySince(d0);
   EXPECT(hasLine(menu, "BTN,PLUS,SHORT"));
@@ -516,7 +524,7 @@ static void scenarioStart() {
 
   // Not synced: a trigger is discarded.
   s0 = sentMark();
-  sim::fallingEdge(0);
+  pressPrg();
   runFor(100);
   EXPECT(sentSince(s0, FrameType::Crossing).empty());
 
@@ -552,7 +560,7 @@ static void scenarioStart() {
   sim::bleAdvert(1, 99, -75);
   s0 = sentMark();
   uint32_t pressAt = sim::nowMs;
-  sim::fallingEdge(0);
+  pressPrg();
   appLoop();
   std::vector<DecodedFrame> cross = sentSince(s0, FrameType::Crossing);
   EXPECT(cross.size() == 1);
@@ -644,6 +652,22 @@ static void scenarioStart() {
   runFor(8000);
   printf("  start gate: crossings from the closing bounce: %zu\n", gateCrossings(s0));
   EXPECT(gateCrossings(s0) == 0);
+
+  // GPIO0 pulled low for a moment (the USB serial chip when a computer
+  // opens the port) is not a PRG press, so no start.
+  runFor(3000);
+  s0 = sentMark();
+  sim::fallingEdge(0);
+  runFor(5000);
+  {
+    int prgCrossings = 0;
+    for (const DecodedFrame& f : sentSince(s0, FrameType::Crossing)) {
+      CrossingBody b;
+      memcpy(&b, f.body, sizeof(b));
+      if (b.lane == 0) prgCrossings++;
+    }
+    EXPECT(prgCrossings == 0);
+  }
 
   // Config from the master: CONFMARGIN 5 -> 8.
   uint32_t candidate[kMaxSettingCount];
