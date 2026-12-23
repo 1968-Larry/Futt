@@ -15,6 +15,8 @@ At the finish there is one box, the **finish unit**. It holds two separate parts
 
 ![The finish unit: photocell sockets on one side, three buttons on the other, battery mount on the back](docs/images/enclosure.png)
 
+The box is the rear cover of the outdoor HUB75 panel. Print files (one piece, or two halves for a 256 mm bed), the pole bracket, the PCB clamp bars and the scripts that generate them are in [hardware/enclosure/hub75/](hardware/enclosure/hub75/README.md).
+
 A user manual in Swedish is in [docs/manual-sv.md](docs/manual-sv.md).
 
 Besides standard timing the master has a **paraslalom** mode and a **speed** mode:

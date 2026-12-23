@@ -25,6 +25,8 @@ Mastern och displayen sitter i samma låda men är separata delar. Fotocellerna 
 
 ![Målenheten: uttag för fotoceller på ena sidan, tre knappar på andra sidan och batterifäste baktill](images/enclosure.png)
 
+Lådan är baksidan på LED-panelen och kan skrivas ut på en 3D-skrivare, antingen i ett stycke eller i två halvor som limmas ihop. Filerna, fästet för en 26 mm stolpe och instruktioner finns i [hardware/enclosure/hub75](../hardware/enclosure/hub75/README.md).
+
 | Uttag på sidan | Antal | Kopplas till |
 | --- | --- | --- |
 | ALGE (banankontakter) | 3 | ALGE-fotoceller, eller mottagaren till en trådlös ALGE-startgrind |
