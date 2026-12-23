@@ -4,7 +4,7 @@
 
 ## 1. Vad FUTT är
 
-FUTT (Free Universal Training Timer) är ett tidtagningssystem med fotoceller för träning, byggt för alpint men användbart på alla banor där åkarna startar en i taget och inte kör om varandra. Det är inte gjort för tävling. Manualen gäller master 1.10.0 och display 1.8.0.
+FUTT (Free Universal Training Timer) är ett tidtagningssystem med fotoceller för träning, byggt för alpint men användbart på alla banor där åkarna startar en i taget och inte kör om varandra. Det är inte gjort för tävling. Manualen gäller master 1.10.1 och display 1.8.1.
 
 Vid målet står en enda låda, målenheten. Den innehåller två separata delar, mastern och displayen. De har var sitt kort och var sin firmware och är kopplade till varandra med en kabel inne i lådan. Till målenheten kan upp till två trådlösa enheter anslutas. Bara mastern är nödvändig.
 
@@ -103,7 +103,7 @@ Displayen är en LED-panel på 64 × 32 punkter. Den visar de fyra senaste resul
 
 ### När displayen startar
 
-Först visas `FUTT 1.8.0` och `STARTING...`. När WiFi är klart visas `WIFI OK` och displayens IP-adress. Hittar displayen inget känt nätverk visas i stället `AP: FUTT-Display` och adressen 192.168.4.1. Så fort mastern skickar data ersätts startbilden av resultatvyn. IP-adressen finns sedan kvar under menyvalet WiFi.
+Först visas `FUTT 1.8.1` och `STARTING...`. När WiFi är klart visas `WIFI OK` och displayens IP-adress. Hittar displayen inget känt nätverk visas i stället `AP: FUTT-Display` och adressen 192.168.4.1. Så fort mastern skickar data ersätts startbilden av resultatvyn. IP-adressen finns sedan kvar under menyvalet WiFi.
 
 ### Resultatvyn
 
@@ -341,6 +341,7 @@ Eftersom inställningarna skickas till alla enheter måste alla enheter vara kop
 | Namn | Standard | Betyder |
 | --- | --- | --- |
 | `DEBOUNCE` | 200 ms | Fotocellen tar inte emot en ny signal förrän efter denna tid (*klient*) |
+| `REARM` | 500 ms | En ingång måste ha varit i vila (stråle hel, startgrind stängd) så här länge innan den kan trigga igen. Hindrar dubbla starter när grinden stängs, hur länge den än stått öppen. (*klient*) |
 | `STARTBOUNCE` | 2000 ms | En ny start på samma ingång inom denna tid är en studs (*klient*) |
 | `STARTRSSIMIN` | −80 dBm | Svagare taggar än så räknas inte vid starten (*klient*) |
 | `FINISHRSSIMIN` | −90 dBm | Hur stark taggen måste vara för att bekräfta ett resultat vid målet |
@@ -415,6 +416,7 @@ När en ny version kommer: uppdatera displayen först, sedan mastern och sist ST
 | Tiden kommer när strålen sluts, inte bryts | Givaren slår åt andra hållet | Sätt ingången till `CELLRISE` |
 | `*` vid många resultat | Taggen hörs inte tillräckligt bra vid målet | Kontrollera taggens placering och batteri, eller sänk `FINISHRSSIMIN` |
 | Ingen tid trots start och mål | Målgången kom före Min time, eller åkaren hade tagits bort efter Max course | Kontrollera Min time och Max course |
+| Två starter eller två målgångar för samma åkare | Startgrinden studsar när den stängs, eller strålen bryts två gånger | Höj `REARM` (till exempel 2000 ms för en startgrind som alltid är stängd minst 3 s före nästa åkare) |
 | Statuspunkten är orange | Någon START- eller SPLIT-enhet är offline | Se menyvalet Clients. Kontrollera batteri och räckvidd. |
 | En enhet syns aldrig | Fel systemlösenord eller äldre firmware | Jämför systemnyckeln vid uppstart med masterns. Uppdatera firmware. |
 | Knapparna startar inget heat | Menyn är öppen | Stäng menyn med ett långt tryck på PRG, eller vänta 30 s |

@@ -32,6 +32,7 @@ struct Config {
 
   // Triggers and BLE (synced)
   uint32_t debounceMs;       // DEBOUNCE: photocell debounce
+  uint32_t rearmMs;          // REARM: an input must be at rest this long before it triggers again
   uint32_t beaconTimeoutMs;  // BEACONTIMEOUT: tag silent this long -> gone
   uint32_t crossWindowMs;    // CROSSWINDOW: tags heard this recently are candidates
   int32_t confMarginDb;      // CONFMARGIN

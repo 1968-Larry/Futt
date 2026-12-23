@@ -53,6 +53,7 @@ static const SettingDef kSettings[] = {
     {"SPLITACKDELAY", I, "150", G_RADIO, ""},
 
     {"DEBOUNCE", I, "200", G_CROSS, ""},
+    {"REARM", I, "500", G_CROSS, ""},
     {"STARTBOUNCE", I, "2000", G_CROSS, ""},
     {"IDENTWAIT", I, "3000", G_CROSS, ""},
     {"STARTIN", C, "0", G_CROSS, "0|2|3|4|5|6|7|38|39|40"},

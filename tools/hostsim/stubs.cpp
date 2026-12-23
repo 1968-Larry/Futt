@@ -35,6 +35,18 @@ static bool gPinDriven[64];  // externally wired level, wins over the pull-up
 static void (*gIsr[64])(void);
 static void (*gIsrArg[64])(void*);
 static void* gIsrArgValue[64];
+static int gIsrMode[64];
+
+// Runs the pin's interrupt for a change from `from` to `to`, as the mode
+// it was attached with would.
+static void edge(uint8_t pin, int from, int to) {
+  if (from == to) return;
+  int mode = gIsrMode[pin];
+  bool fire = mode == CHANGE || (mode == FALLING && to == LOW) || (mode == RISING && to == HIGH);
+  if (!fire) return;
+  if (gIsr[pin] != nullptr) gIsr[pin]();
+  if (gIsrArg[pin] != nullptr) gIsrArg[pin](gIsrArgValue[pin]);
+}
 static bool gQuiet = true;
 static NimBLEScan gScan;
 
@@ -42,12 +54,23 @@ void setMac(const uint8_t* mac) {
   memcpy(gMac, mac, 6);
 }
 void setPinLevel(uint8_t pin, int level) {
+  int from = gPinLevel[pin];
   gPinLevel[pin] = level;
   gPinDriven[pin] = true;
+  edge(pin, from, level);
 }
 void fallingEdge(uint8_t pin) {
-  if (gIsr[pin] != nullptr) gIsr[pin]();
-  if (gIsrArg[pin] != nullptr) gIsrArg[pin](gIsrArgValue[pin]);
+  // A short low pulse, unless a test already holds the pin low (then just
+  // the handler, as before).
+  if (gPinLevel[pin] == LOW) {
+    if (gIsr[pin] != nullptr) gIsr[pin]();
+    if (gIsrArg[pin] != nullptr) gIsrArg[pin](gIsrArgValue[pin]);
+    return;
+  }
+  gPinLevel[pin] = LOW;
+  edge(pin, HIGH, LOW);
+  gPinLevel[pin] = HIGH;
+  edge(pin, LOW, HIGH);
 }
 void bleAdvert(uint16_t major, uint16_t minor, int rssi, uint16_t companyId) {
   NimBLEAdvertisedDevice dev;
@@ -89,11 +112,11 @@ int digitalRead(uint8_t pin) {
   return sim::gPinLevel[pin];
 }
 void attachInterrupt(uint8_t pin, void (*isr)(void), int mode) {
-  (void)mode;
+  sim::gIsrMode[pin] = mode;
   sim::gIsr[pin] = isr;
 }
 void attachInterruptArg(uint8_t pin, void (*isr)(void*), void* arg, int mode) {
-  (void)mode;
+  sim::gIsrMode[pin] = mode;
   sim::gIsrArg[pin] = isr;
   sim::gIsrArgValue[pin] = arg;
 }

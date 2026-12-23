@@ -70,6 +70,7 @@ static const char* const kDumpOrder[] = {
     "IN39",
     "IN40",
     "STARTIN",
+    "REARM",
 };
 
 static void reset() {
@@ -224,7 +225,7 @@ TEST(sync_hash_tracks_only_synced_settings) {
   CHECK(settingsSyncHash() != base);
   CHECK(settingSetByName("CONFMARGIN", "5", err, sizeof(err)));
   CHECK_EQ(settingsSyncHash(), base);
-  CHECK_EQ(settingsSyncedCount(), 31);  // 22 + the nine IN<gpio> inputs
+  CHECK_EQ(settingsSyncedCount(), 32);  // 22 + the nine IN<gpio> inputs + REARM
 }
 
 TEST(raw_round_trip_through_wire_ids) {

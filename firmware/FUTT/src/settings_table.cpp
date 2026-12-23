@@ -99,6 +99,7 @@ const SettingDef kSettings[] = {
     ROW_INPUT("IN39", 59, 7, Button),
     ROW_INPUT("IN40", 60, 8, Button),
     ROW_UINT_X("STARTIN", 61, 0, startIn, 0, 0, 255, checkStartIn, nullptr),
+    ROW_UINT("REARM", 62, kSettingSync, rearmMs, 500, 0, 10000),
 };
 
 static_assert(sizeof(cfg.inputUse) / sizeof(cfg.inputUse[0]) == (size_t)hwcfg::kNumInputPins,

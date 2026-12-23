@@ -16,6 +16,7 @@
 #define INPUT_PULLUP 0x05
 #define FALLING 0x02
 #define RISING 0x01
+#define CHANGE 0x03
 
 uint32_t millis();
 void delay(uint32_t ms);

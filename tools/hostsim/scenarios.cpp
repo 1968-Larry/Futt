@@ -1,3 +1,4 @@
+#include <set>
 // End-to-end scenarios: the complete firmware runs against the simulated
 // hardware in sim.h. Each scenario is a separate process (the firmware has
 // global state), selected by name on the command line.
@@ -164,7 +165,7 @@ static void scenarioMaster() {
   EXPECT(hasLine(r, std::string("VER,1,FW=") + FW_VERSION_STRING + ";PROTO=A3;ROLE=MASTER"));
 
   r = command("GET,2,SETTINGS");
-  EXPECT(countPrefix(r, "CFG,2,") == 61);  // 60 settings + END
+  EXPECT(countPrefix(r, "CFG,2,") == 62);  // 61 settings + END
   EXPECT(hasLine(r, "CFG,2,MODE=HYBRID"));
   EXPECT(hasLine(r, "CFG,2,RESULTMULT=5.00"));
   EXPECT(hasLine(r, "CFG,2,END"));
@@ -202,7 +203,7 @@ static void scenarioMaster() {
   deliver(frame(FrameType::SyncReply, kStartMac, 0, &reply, sizeof(reply)));
   runFor(15000);
   std::vector<DecodedFrame> cfgFrames = sentSince(s0, FrameType::ConfigValues);
-  EXPECT(cfgFrames.size() == 11);  // 31 values, 3 per frame
+  EXPECT(cfgFrames.size() == 11);  // 32 values, 3 per frame
   // A later mismatch (e.g. frames were lost) triggers a new broadcast.
   deliver(frame(FrameType::SyncReply, kStartMac, 0, &reply, sizeof(reply)));
   runFor(5000);
@@ -212,7 +213,7 @@ static void scenarioMaster() {
     ConfigValuesBody b;
     memcpy(&b, f.body, sizeof(b));
     EXPECT(b.configHash == settingsSyncHash());
-    EXPECT(b.total == 31);
+    EXPECT(b.total == 32);
   }
   EXPECT(countPrefix(displaySince(m0), "CLI,AA0000000001,1") == 1);
 
@@ -587,6 +588,45 @@ static void scenarioStart() {
     EXPECT(b.lane == 5);
     EXPECT((b.flags & kCrossUncertain) != 0);
   }
+
+  // A start gate switch on GPIO38: one start when the gate opens, none
+  // from the bounce when it closes again 3 s later.
+  auto ackAll = [&]() {
+    for (const DecodedFrame& f : sentSince(0, FrameType::Crossing)) {
+      AckBody a;
+      memcpy(a.target, kStartMac, 6);
+      a.ackedSeq = f.header.seq;
+      deliver(frame(FrameType::Ack, kMasterMac, 0, &a, sizeof(a)));
+    }
+  };
+  auto gateCrossings = [&](size_t since) {
+    std::set<uint16_t> seqs;
+    for (const DecodedFrame& f : sentSince(since, FrameType::Crossing)) {
+      CrossingBody b;
+      memcpy(&b, f.body, sizeof(b));
+      if (b.lane == 38) seqs.insert(f.header.seq);
+    }
+    return seqs.size();
+  };
+  runFor(3000);
+  ackAll();
+  runFor(3000);
+  ackAll();
+  s0 = sentMark();
+  sim::setPinLevel(38, LOW);  // gate opens
+  appLoop();
+  runFor(3500);
+  EXPECT(gateCrossings(s0) == 1);
+  ackAll();
+  s0 = sentMark();
+  sim::setPinLevel(38, HIGH);  // gate closes, with a bounce
+  runFor(2);
+  sim::setPinLevel(38, LOW);
+  runFor(2);
+  sim::setPinLevel(38, HIGH);
+  runFor(8000);
+  printf("  start gate: crossings from the closing bounce: %zu\n", gateCrossings(s0));
+  EXPECT(gateCrossings(s0) == 0);
 
   // Config from the master: CONFMARGIN 5 -> 8.
   uint32_t candidate[kMaxSettingCount];

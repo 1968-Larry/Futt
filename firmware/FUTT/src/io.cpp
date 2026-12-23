@@ -8,6 +8,10 @@
 #include "settings_table.h"
 #include "text_format.h"
 
+#if defined(ARDUINO_ARCH_ESP32)
+#include "soc/gpio_reg.h"
+#endif
+
 static volatile bool gButtonFlag = false;
 static volatile uint32_t gButtonMs = 0;
 static volatile uint32_t gButtonLastEdgeMs = 0;
@@ -18,7 +22,20 @@ static volatile bool gInFlag[kInputs];
 static volatile uint32_t gInMs[kInputs];
 static volatile uint32_t gInLastEdgeMs[kInputs];
 static volatile bool gInIsButton[kInputs];
+static volatile bool gInActive[kInputs];           // at the triggering level now
+static volatile uint32_t gInRestSinceMs[kInputs];  // back at rest since
+static volatile uint8_t gInActiveLevel[kInputs];
 static bool gInAttached[kInputs];
+
+// Pin level inside the interrupt, without calling into flash.
+static inline int IRAM_ATTR readLevel(uint8_t pin) {
+#if defined(ARDUINO_ARCH_ESP32) && defined(GPIO_IN1_REG)
+  return pin < 32 ? (int)((REG_READ(GPIO_IN_REG) >> pin) & 1)
+                  : (int)((REG_READ(GPIO_IN1_REG) >> (pin - 32)) & 1);
+#else
+  return digitalRead(pin);
+#endif
+}
 
 static void IRAM_ATTR onButton() {
   uint32_t now = millis();
@@ -28,12 +45,29 @@ static void IRAM_ATTR onButton() {
   gButtonFlag = true;
 }
 
-// Photocells: DEBOUNCE ignores further edges on the same input for a
-// while, so one beam break gives one trigger. Buttons use the PRG button's
-// fixed debounce.
+// Called on every edge. A trigger is the move to the active level (low for
+// CELL and BUTTON, high for CELLRISE), and only after the input has been at
+// rest for REARM: the bounce of a switch being released (a start gate
+// closing again, however long it stood open) gives no second trigger, nor
+// does a beam broken again right after it came back. A short beam break
+// still counts in full, and the trigger time is its first edge.
+// Then DEBOUNCE ignores further triggers on the same input for a while, so
+// one beam break gives one trigger. Buttons use the PRG button's fixed
+// debounce.
 static void IRAM_ATTR onInput(void* arg) {
   int index = (int)(intptr_t)arg;
   uint32_t now = millis();
+  bool active = readLevel(hwcfg::kInputPins[index]) == gInActiveLevel[index];
+  if (!active) {
+    if (gInActive[index]) {
+      gInActive[index] = false;
+      gInRestSinceMs[index] = now;
+    }
+    return;
+  }
+  if (gInActive[index]) return;
+  gInActive[index] = true;
+  if (now - gInRestSinceMs[index] < cfg.rearmMs) return;
   uint32_t debounce = gInIsButton[index] ? hwcfg::kButtonDebounceMs : cfg.debounceMs;
   if (now - gInLastEdgeMs[index] < debounce) return;
   gInLastEdgeMs[index] = now;
@@ -68,8 +102,10 @@ void ioApplyInputs() {
     pinMode(pin, INPUT_PULLUP);
     if (use == InputUse::Off) continue;
     gInIsButton[i] = use == InputUse::Button;
-    int mode = use == InputUse::CellRise ? RISING : FALLING;
-    attachInterruptArg(digitalPinToInterrupt(pin), onInput, (void*)(intptr_t)i, mode);
+    gInActiveLevel[i] = use == InputUse::CellRise ? HIGH : LOW;
+    gInActive[i] = digitalRead(pin) == gInActiveLevel[i];
+    gInRestSinceMs[i] = millis() - cfg.rearmMs;
+    attachInterruptArg(digitalPinToInterrupt(pin), onInput, (void*)(intptr_t)i, CHANGE);
     gInAttached[i] = true;
 
     char item[16];
