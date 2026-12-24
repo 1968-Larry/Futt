@@ -4,7 +4,7 @@
 
 ## 1. Vad FUTT är
 
-FUTT (Free Universal Training Timer) är ett tidtagningssystem med fotoceller för träning, byggt för alpint men användbart på alla banor där åkarna startar en i taget och inte kör om varandra. Det är inte gjort för tävling. Manualen gäller master 1.10.3 och display 1.8.1.
+FUTT (Free Universal Training Timer) är ett tidtagningssystem med fotoceller för träning, byggt för alpint men användbart på alla banor där åkarna startar en i taget och inte kör om varandra. Det är inte gjort för tävling. Manualen gäller master 1.11.0 och display 1.9.0.
 
 Vid målet står en enda låda, målenheten. Den innehåller två separata delar, mastern och displayen. De har var sitt kort och var sin firmware och är kopplade till varandra med en kabel inne i lådan. Till målenheten kan upp till två trådlösa enheter anslutas. Bara mastern är nödvändig.
 
@@ -103,7 +103,7 @@ Displayen är en LED-panel på 64 × 32 punkter. Den visar de fyra senaste resul
 
 ### När displayen startar
 
-Först visas `FUTT 1.8.1` och `STARTING...`. När WiFi är klart visas `WIFI OK` och displayens IP-adress. Hittar displayen inget känt nätverk visas i stället `AP: FUTT-Display` och adressen 192.168.4.1. Så fort mastern skickar data ersätts startbilden av resultatvyn. IP-adressen finns sedan kvar under menyvalet WiFi.
+Först visas `FUTT 1.9.0` och `STARTING...`. När WiFi är klart visas `WIFI OK` och displayens IP-adress. Hittar displayen inget känt nätverk visas i stället `AP: FUTT-Display` och adressen 192.168.4.1. Så fort mastern skickar data ersätts startbilden av resultatvyn. IP-adressen finns sedan kvar under menyvalet WiFi.
 
 ### Resultatvyn
 
@@ -124,7 +124,7 @@ Raderna får färg efter ålder: den nyaste är grön, sedan gulgrön, orange oc
 
 Längst till höger på panelen finns en smal statuskolumn:
 
-- **Punkten överst** visar de trådlösa enheterna. Grön: alla är online. Orange: någon saknas. Släckt: inga enheter kända.
+- **Punkten överst** visar de trådlösa enheterna. Grön: alla är online. Orange: någon saknas. Röd: en enhet har lågt batteri. Släckt: inga enheter kända.
 - **Vita punkter nedifrån** visar hur många åkare som är i banan just nu (standardläget).
 
 ### Exempel på panelen
@@ -245,6 +245,12 @@ Varje enhet ställs in en gång:
 Systemlösenordet gör att enheterna bara lyssnar på varandra och inte på andra FUTT-system i närheten. Vid uppstart visar varje enhet en systemnyckel med fyra tecken. Alla enheter i samma system ska visa samma nyckel.
 
 En START- eller SPLIT-enhet lär sig vilken master den hör till första gången den hör mastern, och håller sig sedan till den.
+
+### Batteri
+
+START och SPLIT mäter sitt batteri. Det syns på enhetens egen OLED (till exempel `84%`, eller `LOW 9%`), i menyvalet Clients och på displayens webbsida. Under cirka 3,45 V (ungefär 10 % kvar) blir statuspunkten på displayen röd.
+
+Har batteriet legat under 3,25 V i en minut går enheten i djupsömn, så att cellen inte laddas ur för djupt. OLED:en visar då `BATTERY EMPTY`. Ladda batteriet och tryck sedan på RST, eller slå av och på strömbrytaren. Masterns batteri mäts inte än.
 
 ### Status på enheterna
 

@@ -78,6 +78,7 @@ static int gRacers = 0;
 struct ClientEntry {
   String mac;
   bool online;
+  int batteryMv;
 };
 static const int kMaxClients = 8;
 static ClientEntry gClients[kMaxClients];
@@ -109,10 +110,27 @@ int linkRacersOnCourse() {
   return gRacers;
 }
 
+int batteryPercent(int mv) {
+  if (mv <= 0) return -1;
+  static const int kMv[] = {3300, 3400, 3500, 3600, 3700, 3800, 3900, 4000, 4100, 4200};
+  static const int kPct[] = {0, 4, 8, 15, 30, 50, 65, 80, 90, 100};
+  if (mv <= kMv[0]) return 0;
+  for (int i = 1; i < 10; i++) {
+    if (mv <= kMv[i]) {
+      return kPct[i - 1] + (mv - kMv[i - 1]) * (kPct[i] - kPct[i - 1]) / (kMv[i] - kMv[i - 1]);
+    }
+  }
+  return 100;
+}
+
 ClientState linkClientState() {
   int online = 0;
   for (int i = 0; i < gClientCount; i++) {
     if (gClients[i].online) online++;
+    if (gClients[i].online && gClients[i].batteryMv > 0 &&
+        gClients[i].batteryMv < dcfg::kBatteryLowMv) {
+      return ClientState::LowBattery;
+    }
   }
   if (online == 0) return ClientState::None;
   return online == gClientCount ? ClientState::All : ClientState::Partial;
@@ -292,22 +310,33 @@ static void handlePeerLine(const String& rest) {
   p.lastSeenMs = kvField(rest, "LASTSEEN");
   p.firmware = kvField(rest, "FW");
   p.config = kvField(rest, "CONFIG");
+  p.batteryMv = kvField(rest, "BATT").toInt();
 }
 
 static void handleClientPush(const String& rest) {
   int comma = rest.indexOf(',');
   if (comma < 0) return;
   String mac = rest.substring(0, comma);
-  bool online = rest.substring(comma + 1) == "1";
+  // CLI,<mac>,<0|1>[,<battery mV>]
+  String fields = rest.substring(comma + 1);
+  int comma2 = fields.indexOf(',');
+  bool online = (comma2 < 0 ? fields : fields.substring(0, comma2)) == "1";
+  int batteryMv = comma2 < 0 ? 0 : fields.substring(comma2 + 1).toInt();
   int i = 0;
   while (i < gClientCount && gClients[i].mac != mac) i++;
   if (i == gClientCount) {
     if (gClientCount >= kMaxClients) return;
     gClients[gClientCount].mac = mac;
+    gClients[gClientCount].batteryMv = 0;
     gClientCount++;
   }
+  bool wasLow = gClients[i].batteryMv > 0 && gClients[i].batteryMv < dcfg::kBatteryLowMv;
+  bool isLow = batteryMv > 0 && batteryMv < dcfg::kBatteryLowMv;
   gClients[i].online = online;
-  logLine("SYS", "Unit " + mac + (online ? " online" : " offline"));
+  gClients[i].batteryMv = batteryMv;
+  logLine("SYS", "Unit " + mac + (online ? " online" : " offline") +
+                     (batteryMv > 0 ? ", battery " + String(batteryMv) + " mV" : String("")) +
+                     (isLow && !wasLow ? " - LOW" : ""));
   refreshStatus();
 }
 

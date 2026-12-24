@@ -3,9 +3,14 @@
 
 #include <stdint.h>
 
-#define DISPLAY_FW_VERSION "1.8.1"
+#define DISPLAY_FW_VERSION "1.9.0"
 
 namespace dcfg {
+
+// A START/SPLIT battery below this (mV) is shown as low: a red status dot
+// and LOW in the menu and on the web page. Same mark as the units use.
+static const int kBatteryLowMv = 3450;
+
 
 // 64x32 HUB75 panel with an FM6126A driver and 1/4 scan (FOUR_SCAN_32PX_HIGH).
 // Change the scan type in panel.cpp if your panel differs.

@@ -10,11 +10,12 @@
 void displayLinkInit();
 void displayLinkTick();
 
-void displaySendReady();                                       // RDY,MASTER
-void displaySendEvent(const char* line);                       // EVT,<line>
-void displaySendDebug(const char* line);                       // DBG,<line>
-void displayPushQueueCount(int count);                         // QUE,<n>
-void displayPushPeerStatus(const uint8_t* mac, bool online);   // CLI,<mac>,<0|1>
+void displaySendReady();                  // RDY,MASTER
+void displaySendEvent(const char* line);  // EVT,<line>
+void displaySendDebug(const char* line);  // DBG,<line>
+void displayPushQueueCount(int count);    // QUE,<n>
+void displayPushPeerStatus(const uint8_t* mac, bool online,
+                           uint16_t batteryMv);                // CLI,<mac>,<0|1>,<mV>
 void displaySendMenu(bool open);                               // MENU,OPEN / MENU,CLOSE
 void displaySendButton(const char* role, const char* action);  // BTN,<role>,<action>
 void displaySendInputs(const char* list);                      // INP,<gpio,...|->

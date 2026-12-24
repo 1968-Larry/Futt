@@ -67,11 +67,11 @@ void displayPushQueueCount(int count) {
   sendLine(out);
 }
 
-void displayPushPeerStatus(const uint8_t* mac, bool online) {
+void displayPushPeerStatus(const uint8_t* mac, bool online, uint16_t batteryMv) {
   char text[13];
   macToStr(mac, text);
-  char out[32];
-  snprintf(out, sizeof(out), "CLI,%s,%d", text, online ? 1 : 0);
+  char out[40];
+  snprintf(out, sizeof(out), "CLI,%s,%d,%u", text, online ? 1 : 0, (unsigned)batteryMv);
   sendLine(out);
 }
 
@@ -191,9 +191,10 @@ static void replyPeers(unsigned seq) {
       snprintf(fw, sizeof(fw), "?");
     }
     unsigned long ago = p.everSeen ? (unsigned long)(now - p.lastSeenMs) : 0UL;
-    snprintf(out, sizeof(out), "PEER,%u,MAC=%s;ROLE=%s;ONLINE=%d;LASTSEEN=%lu;FW=%s;CONFIG=%s", seq,
-             mac, p.hasInfo ? roleName(p.role) : "?", p.online ? 1 : 0, ago, fw,
-             configSyncPeerInSync(p) ? "OK" : "PENDING");
+    snprintf(out, sizeof(out),
+             "PEER,%u,MAC=%s;ROLE=%s;ONLINE=%d;LASTSEEN=%lu;FW=%s;CONFIG=%s;BATT=%u", seq, mac,
+             p.hasInfo ? roleName(p.role) : "?", p.online ? 1 : 0, ago, fw,
+             configSyncPeerInSync(p) ? "OK" : "PENDING", (unsigned)p.batteryMv);
     sendLine(out);
   }
 }

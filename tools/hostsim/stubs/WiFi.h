@@ -5,6 +5,7 @@ class IPAddress {
  public:
   explicit IPAddress(const char* s = "0.0.0.0") : s_(s) {}
   String toString() const { return String(s_); }
+
  private:
   const char* s_;
 };

@@ -23,6 +23,7 @@ class Preferences {
   size_t putBool(const char* key, bool v) { return putNum(key, v ? 1 : 0); }
   String getString(const char* key, const String& def = String());
   size_t putString(const char* key, const String& v);
+
  private:
   long long getNum(const char* key, long long def);
   size_t putNum(const char* key, long long v);

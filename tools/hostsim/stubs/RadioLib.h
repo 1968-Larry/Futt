@@ -30,6 +30,7 @@ class SX1262 {
   }
   void setDio1Action(void (*func)(void)) { dio1 = func; }
   int16_t startReceive() { return RADIOLIB_ERR_NONE; }
+  int16_t sleep() { return RADIOLIB_ERR_NONE; }
   int16_t transmit(const uint8_t* data, size_t len, uint8_t addr = 0);
   size_t getPacketLength(bool update = true) {
     (void)update;

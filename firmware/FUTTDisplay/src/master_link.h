@@ -18,7 +18,11 @@ struct PeerRow {
   String lastSeenMs;
   String firmware;
   String config;
+  int batteryMv;  // 0 = none reported
 };
+
+// Rough state of charge for a Li-ion cell, 0-100, from the unit's mV.
+int batteryPercent(int mv);
 
 static const int kMaxPeerRows = 8;
 

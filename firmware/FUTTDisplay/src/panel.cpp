@@ -87,6 +87,7 @@ static void drawStatusColumn() {
   uint16_t color = 0;
   if (gClients == ClientState::All) color = gPanel->color565(0, 255, 0);
   if (gClients == ClientState::Partial) color = gPanel->color565(255, 140, 0);
+  if (gClients == ClientState::LowBattery) color = gPanel->color565(255, 0, 0);
   gPanel->fillRect(x, 0, 2, 2, color);
 
   if (!gShowRacers) return;

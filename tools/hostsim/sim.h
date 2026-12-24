@@ -19,6 +19,8 @@ extern bool otaHandleThrows;
 
 void setMac(const uint8_t* mac);
 void setPinLevel(uint8_t pin, int level);
+// ADC reading in mV at the pin (the battery divider's output on GPIO1).
+extern uint32_t gAnalogMv[64];
 void fallingEdge(uint8_t pin);  // runs the pin's interrupt handler
 
 // Hands a raw frame to the radio and raises DIO1.

@@ -181,6 +181,10 @@ int main(int argc, char** argv) {
   EXPECT(linkClientState() == ClientState::All);
   fromMaster("CLI,AA0000000002,0");
   EXPECT(linkClientState() == ClientState::Partial);
+  fromMaster("CLI,AA0000000001,1,3300");  // low battery wins: red dot
+  EXPECT(linkClientState() == ClientState::LowBattery);
+  fromMaster("CLI,AA0000000001,1,3900");
+  EXPECT(linkClientState() == ClientState::Partial);
   fromMaster("QUE,2");
   EXPECT(linkRacersOnCourse() == 2);
 

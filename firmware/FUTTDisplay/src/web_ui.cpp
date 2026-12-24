@@ -238,14 +238,19 @@ static void sendStatusSection() {
     h += "<p class='small'>No START/SPLIT units known yet.</p>";
   } else {
     h += "<table><tr><th>Unit</th><th>Role</th><th>Status</th><th>Heard</th><th>FW</th><th>Config"
-         "</th></tr>";
+         "</th><th>Battery</th></tr>";
     for (int i = 0; i < linkPeerCount(); i++) {
       const PeerRow& p = linkPeer(i);
       long ago = p.lastSeenMs.toInt() / 1000;
       h += "<tr><td>" + htmlEscape(p.mac) + "</td><td>" + htmlEscape(p.role) + "</td><td class='" +
            String(p.online ? "ok'>online" : "err'>offline") + "</td><td>" + String(ago) +
            " s ago</td><td>" + htmlEscape(p.firmware) + "</td><td class='" +
-           String(p.config == "OK" ? "ok" : "err") + "'>" + htmlEscape(p.config) + "</td></tr>";
+           String(p.config == "OK" ? "ok" : "err") + "'>" + htmlEscape(p.config) + "</td><td" +
+           (p.batteryMv <= 0 ? String(">-")
+                             : String(p.batteryMv < dcfg::kBatteryLowMv ? " class='err'>" : ">") +
+                                   String(p.batteryMv / 1000.0, 2) + " V (" +
+                                   String(batteryPercent(p.batteryMv)) + " %)") +
+           "</td></tr>";
     }
     h += "</table>";
   }

@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../hw_config.h"
 #include "app.h"
 #include "device.h"
 #include "display_link.h"
@@ -45,7 +46,7 @@ PeerInfo* peersNoteSeen(const uint8_t* mac, uint32_t nowMs) {
     macToStr(mac, text);
     logMsg(LogCat::Peer, "Node %s %s", text,
            p->everSeen ? "RECONNECTED (online again)" : "CONNECTED (online)");
-    if (isMaster()) displayPushPeerStatus(mac, true);
+    if (isMaster()) displayPushPeerStatus(mac, true, p->batteryMv);
   }
   p->online = true;
   p->everSeen = true;
@@ -78,6 +79,20 @@ void peersNoteInfo(PeerInfo* peer, const SyncReplyBody& reply) {
   peer->fw[1] = reply.fwMinor;
   peer->fw[2] = reply.fwPatch;
   peer->configHash = reply.configHash;
+  // Tell the display when the battery is first known or crosses the
+  // low mark (both ways).
+  bool wasLow = peer->batteryMv > 0 && peer->batteryMv < hwcfg::kBatteryLowMv;
+  bool isLow = reply.batteryMv > 0 && reply.batteryMv < hwcfg::kBatteryLowMv;
+  bool firstBattery = peer->batteryMv == 0 && reply.batteryMv > 0;
+  peer->batteryMv = reply.batteryMv;
+  if (isMaster() && (firstBattery || wasLow != isLow)) {
+    displayPushPeerStatus(peer->mac, peer->online, peer->batteryMv);
+    if (isLow && !wasLow) {
+      char low[13];
+      macToStr(peer->mac, low);
+      logMsg(LogCat::Peer, "WARNING: node %s battery low (%u mV)", low, reply.batteryMv);
+    }
+  }
   if (fwChanged) {
     char mac[13];
     macToStr(peer->mac, mac);
@@ -98,7 +113,7 @@ void peersTick(uint32_t nowMs) {
     macToStr(p.mac, mac);
     logMsg(LogCat::Peer, "Node %s is now OFFLINE (no contact for %lu ms)", mac,
            (unsigned long)(nowMs - p.lastSeenMs));
-    if (isMaster()) displayPushPeerStatus(p.mac, false);
+    if (isMaster()) displayPushPeerStatus(p.mac, false, p.batteryMv);
   }
 }
 

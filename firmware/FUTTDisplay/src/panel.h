@@ -5,9 +5,10 @@
 #include <Arduino.h>
 
 enum class ClientState : uint8_t {
-  None,     // no START/SPLIT online
-  Partial,  // some known units offline
-  All,      // every known unit online
+  None,        // no START/SPLIT online
+  Partial,     // some known units offline
+  All,         // every known unit online
+  LowBattery,  // an online unit's battery is low
 };
 
 bool panelInit(int brightness, int rotation);

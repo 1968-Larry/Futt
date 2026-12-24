@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "../hw_config.h"
+#include "battery.h"
 #include "ble_scan.h"
 #include "board.h"
 #include "config_sync.h"
@@ -358,6 +359,7 @@ void appSetup() {
          (unsigned long)radioAirtimeMs(kLongFrameSize));
 
   ioInit();
+  if (!isMaster()) batteryInit();  // the master's battery is not measured for now
   if (!bleInit((int)cfg.maxBeacons)) logMsg(LogCat::Beacon, "ERROR: BLE scan not running");
 
   randomSeed(esp_random());
@@ -402,6 +404,7 @@ void appLoop() {
     rtcTick(millis());
   } else {
     startStationTick(millis());
+    batteryTick(millis());
   }
   configSyncTick(millis());
   superDebugTick(millis());

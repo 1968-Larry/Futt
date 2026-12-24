@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "../hw_config.h"
+#include "battery.h"
 #include "config_sync.h"
 #include "device.h"
 #include "logging.h"
@@ -127,6 +128,7 @@ static void sendReply() {
   body.fwMajor = FW_VERSION_MAJOR;
   body.fwMinor = FW_VERSION_MINOR;
   body.fwPatch = FW_VERSION_PATCH;
+  body.batteryMv = batteryMv();
   radioSendNow(FrameType::SyncReply, &body, sizeof(body));
 }
 

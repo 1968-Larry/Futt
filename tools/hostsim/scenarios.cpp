@@ -503,6 +503,40 @@ static void scenarioMaster() {
                  "ACK,43,ERR,expected YYYY-MM-DDTHH:MM:SSZ"));
   EXPECT(hasLine(command("SET,44,CLOCK,soon"), "ACK,44,ERR,expected YYYY-MM-DDTHH:MM:SSZ"));
 
+  // A client's battery from its SyncReply: pushed to the display when first
+  // known and when it crosses the low mark, and listed in PEERS.
+  {
+    SyncReplyBody br;
+    memset(&br, 0, sizeof(br));
+    br.configHash = settingsSyncHash();
+    br.role = (uint8_t)Role::Start;
+    br.fwMajor = FW_VERSION_MAJOR;
+    br.fwMinor = FW_VERSION_MINOR;
+    br.fwPatch = FW_VERSION_PATCH;
+    size_t bm = mark();
+    br.batteryMv = 3900;
+    deliver(frame(FrameType::SyncReply, kStartMac, 0, &br, sizeof(br)));
+    runFor(50);
+    EXPECT(hasLine(displaySince(bm), "CLI,AA0000000001,1,3900"));
+    bm = mark();
+    br.batteryMv = 3880;  // still fine: no push
+    deliver(frame(FrameType::SyncReply, kStartMac, 0, &br, sizeof(br)));
+    runFor(50);
+    EXPECT(countPrefix(displaySince(bm), "CLI,") == 0);
+    br.batteryMv = 3300;  // low
+    deliver(frame(FrameType::SyncReply, kStartMac, 0, &br, sizeof(br)));
+    runFor(50);
+    EXPECT(hasLine(displaySince(bm), "CLI,AA0000000001,1,3300"));
+    bool listed = false;
+    for (const std::string& l : command("GET,45,PEERS")) {
+      if (l.compare(0, 25, "PEER,45,MAC=AA0000000001;") == 0 &&
+          l.find(";BATT=3300") != std::string::npos) {
+        listed = true;
+      }
+    }
+    EXPECT(listed);
+  }
+
   // Units that fall silent are reported offline to the display.
   runFor(100000);
   std::vector<std::string> all = displaySince(0);
@@ -612,6 +646,27 @@ static void scenarioStart() {
     memcpy(&b, cross[0].body, sizeof(b));
     EXPECT(b.lane == 5);
     EXPECT((b.flags & kCrossUncertain) != 0);
+  }
+
+  // Battery: 800 mV on the divider = 3920 mV, reported in the SyncReply.
+  sim::gAnalogMv[1] = 800;
+  runFor(31000);  // a few readings to settle the smoothing
+  {
+    TimeSyncBody ts2;
+    memset(&ts2, 0, sizeof(ts2));
+    ts2.masterMillis = timeNow();
+    ts2.configHash = settingsSyncHash();
+    s0 = sentMark();
+    deliver(frame(FrameType::TimeSync, kMasterMac, 0, &ts2, sizeof(ts2)));
+    runFor(50);
+    std::vector<DecodedFrame> rep2 = sentSince(s0, FrameType::SyncReply);
+    EXPECT(rep2.size() == 1);
+    if (!rep2.empty()) {
+      SyncReplyBody b;
+      memcpy(&b, rep2[0].body, sizeof(b));
+      printf("  battery in SyncReply: %u mV\n", b.batteryMv);
+      EXPECT(b.batteryMv > 3800 && b.batteryMv < 4000);
+    }
   }
 
   // A start gate switch on GPIO38: one start when the gate opens, none

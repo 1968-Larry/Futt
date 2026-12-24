@@ -30,6 +30,7 @@ class SSD1306Wire {
     (void)h;
   }
   void display() { draws++; }
+  void displayOff() {}
   int draws = 0;
   char rows[5][40] = {};
 };

@@ -20,6 +20,7 @@ struct PeerInfo {
   Role role;
   uint8_t fw[3];
   uint16_t configHash;
+  uint16_t batteryMv;  // 0 = none reported
 };
 
 bool peersInit(int capacity);

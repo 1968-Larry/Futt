@@ -30,6 +30,7 @@ bool portalSubmit = false;
 std::map<std::string, std::string> portalValues;
 uint8_t rtcRegs[kRtcRegCount];
 static uint8_t gMac[6] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66};
+uint32_t gAnalogMv[64];
 static int gPinLevel[64];
 static bool gPinDriven[64];  // externally wired level, wins over the pull-up
 static void (*gIsr[64])(void);
@@ -102,6 +103,10 @@ uint32_t millis() {
 void delay(uint32_t ms) {
   sim::nowMs += ms;
 }
+uint32_t analogReadMilliVolts(uint8_t pin) {
+  return sim::gAnalogMv[pin];
+}
+
 void pinMode(uint8_t pin, uint8_t mode) {
   if (mode == INPUT_PULLUP && !sim::gPinDriven[pin]) sim::gPinLevel[pin] = HIGH;
 }

@@ -1,6 +1,6 @@
 # FUTT master ↔ display serial API
 
-Firmware 1.10.3. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
+Firmware 1.11.0. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
 
 **Contents**
 1. [Physical link](#1-physical-link)
@@ -98,14 +98,14 @@ See [4](#4-display--master).
 
 ### `VER,<seq>,...` — reply to `GET,<seq>,VERSION`
 ```
-VER,<seq>,FW=1.10.3;PROTO=A3;ROLE=MASTER
+VER,<seq>,FW=1.11.0;PROTO=A3;ROLE=MASTER
 ```
 `PROTO` is the LoRa protocol version (hex). All units must run firmware with the same value.
 
 ### `PEER,<seq>,...` — reply to `GET,<seq>,PEERS`
 ```
 PEER,<seq>,COUNT=<n>
-PEER,<seq>,MAC=<mac>;ROLE=<START|SPLIT|?>;ONLINE=<0|1>;LASTSEEN=<ms>;FW=<x.y.z|?>;CONFIG=<OK|PENDING>
+PEER,<seq>,MAC=<mac>;ROLE=<START|SPLIT|?>;ONLINE=<0|1>;LASTSEEN=<ms>;FW=<x.y.z|?>;CONFIG=<OK|PENDING>;BATT=<mV>
 ```
 `ROLE` and `FW` come from the unit's answers to the time sync and are `?` until the first one arrives. `CONFIG=OK` means the unit runs exactly the master's client settings ([5](#5-settings)); `PENDING` means it does not yet (it is being updated, or has not answered yet).
 
@@ -118,8 +118,8 @@ The master's DS3231 real-time clock, read when the request arrives, always UTC. 
 ### `QUE,<n>`
 Pushed whenever the number of racers on course changes (left start, finished, or removed after `EXPECTEDMAXAGE`). Standard timing only.
 
-### `CLI,<mac>,<0|1>`
-Pushed when a unit comes online (`1`) or goes offline (`0`, nothing heard for `PEERTIMEOUT`).
+### `CLI,<mac>,<0|1>,<mV>`
+Pushed when a unit comes online (`1`) or goes offline (`0`, nothing heard for `PEERTIMEOUT`), and when its battery is first reported or crosses the low mark (3450 mV) either way. `<mV>` = the unit's battery voltage, `0` = none reported. The display shows a red status dot while an online unit's battery is low.
 
 ### `MENU,OPEN` / `MENU,CLOSE`
 The master's buttons drive a menu on the display, see [13](#13-menu). `MENU,OPEN` after a long press (1 s) on PRG; `MENU,CLOSE` when the master closes it itself (a minute without a button press). Not sent when the display closed it.
@@ -422,7 +422,7 @@ Transfer is slow: about 80 bytes per second, so a full level-1 buffer (around 15
 ```
 Master → RDY,MASTER
 Display → GET,1,VERSION
-Master → VER,1,FW=1.10.3;PROTO=A3;ROLE=MASTER
+Master → VER,1,FW=1.11.0;PROTO=A3;ROLE=MASTER
 Display → GET,2,SETTINGS
 Master → CFG,2,MODE=HYBRID
          ... one line per setting ...
@@ -445,8 +445,8 @@ Master → EVT,17.19 *22
 ```
 Display → GET,3,PEERS
 Master → PEER,3,COUNT=2
-         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.10.3;CONFIG=OK
-         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.10.3;CONFIG=PENDING
+         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.11.0;CONFIG=OK
+         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.11.0;CONFIG=PENDING
 ```
 
 **Shrinking a table that holds more**

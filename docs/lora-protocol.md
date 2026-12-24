@@ -1,6 +1,6 @@
 # FUTT LoRa protocol
 
-Firmware 1.10.3, protocol version `0xA3`. Defined in `firmware/FUTT/src/protocol.h`.
+Firmware 1.11.0, protocol version `0xA3`. Defined in `firmware/FUTT/src/protocol.h`.
 
 ## Radio
 
@@ -57,7 +57,7 @@ A frame from firmware before 1.5 (first byte 2–9) is reported as `sender runs 
 
 **SyncRequest** — 8 reserved bytes.
 
-**SyncReply** — `configHash u16` (client settings this client runs), `role u8` (0 START, 1 SPLIT), `fwMajor u8`, `fwMinor u8`, `fwPatch u8`, 2 reserved.
+**SyncReply** — `configHash u16` (client settings this client runs), `role u8` (0 START, 1 SPLIT), `fwMajor u8`, `fwMinor u8`, `fwPatch u8`, `batteryMv u16` (the client's battery voltage, 0 = not measured or no battery; older firmware sends 0 here).
 
 **Crossing** — `syncedTime u32` (trigger time in master clock), `major u16`, `minor u16`, `rssi i8`, `candidates u8` (tags present), `lane u8` (GPIO, 0 = PRG button), `margin i8` (dB to the runner-up, 127 = none), `flags u8` (`0x01` has tag, `0x02` uncertain), `role u8`, 5 reserved.
 

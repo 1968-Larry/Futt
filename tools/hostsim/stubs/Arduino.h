@@ -21,6 +21,12 @@
 uint32_t millis();
 void delay(uint32_t ms);
 void pinMode(uint8_t pin, uint8_t mode);
+#define ADC_11db 3
+inline void analogSetPinAttenuation(uint8_t pin, int att) {
+  (void)pin;
+  (void)att;
+}
+uint32_t analogReadMilliVolts(uint8_t pin);
 void digitalWrite(uint8_t pin, uint8_t value);
 int digitalRead(uint8_t pin);
 inline int digitalPinToInterrupt(uint8_t pin) {

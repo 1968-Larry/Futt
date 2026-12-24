@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../hw_config.h"
+#include "battery.h"
 #include "board.h"
 #include "config_sync.h"
 #include "device.h"
@@ -44,10 +46,17 @@ static void buildLines(char lines[kLines][kLineLen]) {
                            : configSyncClientInSync() ? " cfg OK"
                                                       : " cfg PENDING";
     snprintf(lines[1], kLineLen, "Role: %s%s", roleName(gDevice.role), cfgState);
+    char batt[16] = "";
+    uint16_t mv = batteryMv();
+    if (mv > 0) {
+      snprintf(batt, sizeof(batt), "  %s%u%%", mv < hwcfg::kBatteryLowMv ? "LOW " : "",
+               (unsigned)batteryPercent(mv));
+    }
     if (!timeMasterEverHeard()) {
-      snprintf(lines[2], kLineLen, "NO MASTER FOUND");
+      snprintf(lines[2], kLineLen, "NO MASTER FOUND%s", batt);
     } else {
-      snprintf(lines[2], kLineLen, "Master: %s", peersMasterOnline() ? "ONLINE" : "OFFLINE");
+      snprintf(lines[2], kLineLen, "Master: %s%s", peersMasterOnline() ? "ONLINE" : "OFFLINE",
+               batt);
     }
   }
 

@@ -33,6 +33,18 @@ static const uint32_t kButtonDebounceMs = 200;
 // module U1 and GPIO3/2/39/40 from U6; GPIO38 is for older units. GPIO0 is
 // not in the list because it is always the PRG button.
 // The order must match Config::inputUse and the IN rows in settings_table.cpp.
+// Battery (START/SPLIT only, not the master for now). The Heltec V3
+// measures VBAT through a 390k/100k divider on GPIO1, switched on by
+// GPIO37 (active low on V3.0/3.1, active high on V3.2: both are tried).
+static const uint8_t kBatteryAdcPin = 1;
+static const uint8_t kBatteryCtrlPin = 37;
+static const float kBatteryDivider = 4.9f;      // (390k + 100k) / 100k
+static const uint16_t kBatteryNoneMv = 2500;    // below this: no battery (USB only)
+static const uint16_t kBatteryLowMv = 3450;     // warn: about 10 % left
+static const uint16_t kBatteryEmptyMv = 3250;   // deep sleep to save the cell
+static const uint32_t kBatteryEveryMs = 10000;  // measure this often
+static const int kBatteryEmptyReadings = 6;     // this many in a row (1 min)
+
 static const uint8_t kInputPins[] = {2, 3, 4, 5, 6, 7, 38, 39, 40};
 static const int kNumInputPins = sizeof(kInputPins) / sizeof(kInputPins[0]);
 

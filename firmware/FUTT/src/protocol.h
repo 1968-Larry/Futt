@@ -71,7 +71,7 @@ struct SyncReplyBody {
   uint8_t fwMajor;
   uint8_t fwMinor;
   uint8_t fwPatch;
-  uint8_t reserved[2];
+  uint16_t batteryMv;  // client battery voltage; 0 = not measured or no battery
 };
 
 // Crossing flags

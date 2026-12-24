@@ -226,7 +226,9 @@ static void render(uint32_t nowMs) {
       for (int i = 0; i < n && i < 2; i++) {
         const PeerRow& p = linkPeer(i);
         lines[2 + i] = p.role + " " + (p.online ? "ON" : "OFF");
-        colors[2 + i] = p.online ? MenuColor::Value : MenuColor::Bad;
+        if (p.batteryMv > 0) lines[2 + i] += " " + String(batteryPercent(p.batteryMv)) + "%";
+        bool low = p.batteryMv > 0 && p.batteryMv < dcfg::kBatteryLowMv;
+        colors[2 + i] = p.online && !low ? MenuColor::Value : MenuColor::Bad;
       }
       if (n == 0) lines[2] = "none known";
       lines[4] = "SEL next  -/+ go";
