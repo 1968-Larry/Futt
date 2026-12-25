@@ -202,18 +202,14 @@ void panelAddLine(const String& text) {
   redraw();
 }
 
-// Tenths only: hundredths would be a blur. The result has them.
+// Whole seconds, always as MM:SS so that it is not mistaken for a racer's
+// number or a result.
 static void updateRunning() {
   String text;
   if (gRunOn) {
-    unsigned long tenths = (uint32_t)(millis() - gRunStartMs) / 100;
-    unsigned long seconds = tenths / 10;
-    char buf[32];
-    if (seconds >= 60) {
-      snprintf(buf, sizeof(buf), "%02lu:%02lu.%lu", seconds / 60, seconds % 60, tenths % 10);
-    } else {
-      snprintf(buf, sizeof(buf), "%02lu.%lu", seconds, tenths % 10);
-    }
+    unsigned long seconds = (uint32_t)(millis() - gRunStartMs) / 1000;
+    char buf[24];
+    snprintf(buf, sizeof(buf), "%02lu:%02lu", seconds / 60, seconds % 60);
     text = buf;
     if (gRunNumber.length() > 0) text += " " + gRunNumber;
   }

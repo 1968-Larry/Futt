@@ -212,23 +212,23 @@ int main(int argc, char** argv) {
                                                    {"flagged", "1"},
                                                    {"running", "1"}}));
   fromMaster("RUN,58000,22");
-  EXPECT(topRow() == "58.0 22");
+  EXPECT(topRow() == "00:58 22");
   EXPECT(shownRow(1) == "Flash");
   EXPECT(gLastPanel->shown.size() == 4);
   runFor(1050);
-  EXPECT(topRow() == "59.0 22" || topRow() == "59.1 22");
+  EXPECT(topRow() == "00:59 22");
   runFor(1000);
-  EXPECT(topRow().compare(0, 6, "01:00.") == 0);
+  EXPECT(topRow() == "01:00 22");
   // The main loop held up for a while (web page, flash): time goes on.
   fromMaster("RUN,20000,22");
   for (int i = 0; i < 100; i++) delay(10);
-  EXPECT(topRow() == "21.0 22");
+  EXPECT(topRow() == "00:21 22");
   EXPECT(gPanelLockDepth == 0);
   // Finish with another racer behind: the result goes to row two and the
   // next racer's time takes over. No number without a tag.
   fromMaster("EVT,01:00.12 22");
   fromMaster("RUN,30500");
-  EXPECT(topRow() == "30.5");
+  EXPECT(topRow() == "00:30");
   EXPECT(shownRow(1) == "01:00.12 22");
   // Struck with PRG: shown, never stored. Then the course is empty.
   size_t storedBefore = resultRows().size();
@@ -239,7 +239,7 @@ int main(int argc, char** argv) {
   EXPECT(resultRows().size() == storedBefore);
   // Only in standard timing.
   fromMaster("RUN,1000");
-  EXPECT(topRow() == "01.0");
+  EXPECT(topRow() == "00:01");
   msStore(msIndex("TIMINGMODE"), "SPEED");
   runFor(10);
   EXPECT(topRow() == "DNF 23");
