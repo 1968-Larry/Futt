@@ -95,7 +95,7 @@ Comparison lines (`+01.20`), OTA notices and other text are shown on the panel b
 3. **Deploy → New deployment → Web app**, execute as *Me*, access *Anyone*.
 4. On the display's web page: turn upload on, paste the web app URL and the same secret.
 
-The display uploads one row at a time. A row counts as delivered when the script answers (HTTP 200 or the usual 302 redirect). On errors it waits 3 s, then longer up to 60 s, and keeps the rest of the display responsive. The upload position is saved, so nothing is lost or sent twice across restarts; if a row is sent again after a timeout, the script ignores it because it already has that `rid`.
+The display uploads one row at a time. A row counts as delivered when the script answers (HTTP 200 or the usual 302 redirect). On errors it waits 3 s, then longer up to 60 s, and tries again. The upload runs in a background task, so the panel and the buttons are not held up while the script answers. The upload position is saved, so nothing is lost or sent twice across restarts; if a row is sent again after a timeout, the script ignores it because it already has that `rid`.
 
 The script writes the columns `timestamp | mode | id | value | id2 | value2 | uncertain | rid` to the sheet `Results`. Times become real time values (`[mm]:ss.00`) that can be sorted and summed; speeds and numbers become numbers.
 

@@ -20,6 +20,12 @@ class File {
     *data_ += s.str() + "\n";
     return s.length() + 1;
   }
+  bool seek(uint32_t pos) {
+    if (pos > data_->size()) return false;
+    pos_ = pos;
+    return true;
+  }
+  size_t position() { return pos_; }
   void close() {}
 
  private:

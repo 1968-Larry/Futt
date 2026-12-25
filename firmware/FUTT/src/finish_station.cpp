@@ -346,7 +346,6 @@ static void recordResult(const FinishOutcome& o, char* timeText, size_t timeLen)
   row.status = o.status;
   row.hasStart = o.hasStart;
   gResults.add(row);
-  printResults();
 
   char tag[24];
   formatTagId(o.major, o.minor, tag, sizeof(tag));
@@ -414,6 +413,9 @@ void finishOnTrigger(uint32_t syncedMs, uint8_t pin) {
   showResult(o, matched, timeText, pin);
 
   if (d.slot >= 0) removeFromQueue(d.slot);
+  // Last: a long table takes a while on the serial ports, and the display
+  // should have the result first.
+  printResults();
 }
 
 // ---------- Housekeeping ----------

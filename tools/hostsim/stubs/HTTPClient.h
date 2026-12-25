@@ -24,3 +24,6 @@ class HTTPClient {
 // Simulation side
 extern std::vector<std::string> gHttpPosts;
 extern int gHttpNextCode;
+// How long a POST takes. It passes on the main loop's clock only when the
+// POST is made from the main loop; in a task it delays the task's end.
+extern uint32_t gHttpLatencyMs;
