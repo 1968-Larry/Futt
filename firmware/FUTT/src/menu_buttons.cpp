@@ -22,6 +22,7 @@ struct BtnState {
   uint8_t pin;
   bool down;
   bool longSent;
+  bool done;  // already acted on when it went down
   bool highSeen;
   uint32_t pressMs;
   uint32_t highSinceMs;
@@ -121,11 +122,7 @@ static void onLong(const BtnState& s, uint32_t nowMs) {
     }
     return;
   }
-  if (gOpen) {
-    if (role != BtnRole::None) sendButton(role, "LONG", nowMs);
-    return;
-  }
-  if (gTrigger != nullptr) gTrigger(s.pin, s.pressMs);  // held: still a trigger
+  if (gOpen && role != BtnRole::None) sendButton(role, "LONG", nowMs);
 }
 
 void menuButtonsInit(ButtonTriggerFn onTrigger) {
@@ -139,6 +136,10 @@ void menuButtonsOnPress(uint8_t pin, uint32_t pressLocalMs) {
   s->longSent = false;
   s->highSeen = false;
   s->pressMs = pressLocalMs;
+  // Only SEL has a long press while the menu is closed. The others have
+  // nothing to wait for: act now, not at release.
+  s->done = !gOpen && roleOf(pin) != BtnRole::Sel;
+  if (s->done && gTrigger != nullptr) gTrigger(pin, pressLocalMs);
 }
 
 static void sendInputs(uint32_t nowMs) {
@@ -171,11 +172,12 @@ void menuButtonsTick(uint32_t nowMs) {
       }
       if (nowMs - s.highSinceMs >= kReleaseMs) {
         s.down = false;
-        if (!s.longSent) onShort(s, nowMs);
+        if (!s.longSent && !s.done) onShort(s, nowMs);
       }
       continue;
     }
     s.highSeen = false;
+    if (s.done) continue;
     BtnRole role = roleOf(s.pin);
     uint32_t heldMs = nowMs - s.pressMs;
     uint32_t longMs = role == BtnRole::Sel ? kLongSelMs : kLongStepMs;

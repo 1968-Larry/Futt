@@ -65,5 +65,16 @@ typedef int portMUX_TYPE;
 #define portENTER_CRITICAL(m) ((void)(m))
 #define portEXIT_CRITICAL(m) ((void)(m))
 
+// FreeRTOS: a task runs once, gHttpLatencyMs after it was created, from
+// delay() in the main loop.
+typedef int BaseType_t;
+typedef void* TaskHandle_t;
+#define pdPASS 1
+BaseType_t xTaskCreatePinnedToCore(void (*fn)(void*), const char* name, uint32_t stack, void* arg,
+                                   unsigned priority, TaskHandle_t* handle, BaseType_t core);
+inline void vTaskDelete(TaskHandle_t task) {
+  (void)task;
+}
+
 #include "HardwareSerial.h"
 #include "WString.h"

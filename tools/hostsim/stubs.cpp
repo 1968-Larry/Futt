@@ -100,8 +100,31 @@ void setQuiet(bool quiet) {
 uint32_t millis() {
   return sim::nowMs;
 }
+static void (*gTaskFn)(void*) = nullptr;
+static void* gTaskArg = nullptr;
+static uint32_t gTaskDueMs = 0;
+static bool gInTask = false;
 void delay(uint32_t ms) {
   sim::nowMs += ms;
+  if (gTaskFn == nullptr || (int32_t)(sim::nowMs - gTaskDueMs) < 0) return;
+  void (*fn)(void*) = gTaskFn;
+  gTaskFn = nullptr;
+  gInTask = true;
+  fn(gTaskArg);
+  gInTask = false;
+}
+BaseType_t xTaskCreatePinnedToCore(void (*fn)(void*), const char* name, uint32_t stack, void* arg,
+                                   unsigned priority, TaskHandle_t* handle, BaseType_t core) {
+  (void)name;
+  (void)stack;
+  (void)priority;
+  (void)handle;
+  (void)core;
+  if (gTaskFn != nullptr) return 0;  // one at a time is enough here
+  gTaskFn = fn;
+  gTaskArg = arg;
+  gTaskDueMs = sim::nowMs + gHttpLatencyMs;
+  return pdPASS;
 }
 uint32_t analogReadMilliVolts(uint8_t pin) {
   return sim::gAnalogMv[pin];
@@ -171,8 +194,10 @@ WebServer* gLastWebServer = nullptr;
 FFatFS FFat;
 std::vector<std::string> gHttpPosts;
 int gHttpNextCode = 302;
+uint32_t gHttpLatencyMs = 0;
 
 int HTTPClient::POST(const String& payload) {
+  if (!gInTask) sim::nowMs += gHttpLatencyMs;
   gHttpPosts.push_back(payload.str());
   return gHttpNextCode;
 }

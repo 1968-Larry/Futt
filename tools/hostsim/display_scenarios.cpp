@@ -14,6 +14,7 @@
 
 #include "local_settings.h"
 #include "master_link.h"
+#include "results.h"
 #include "sim.h"
 
 void setup();
@@ -254,6 +255,35 @@ int main(int argc, char** argv) {
   gHttpNextCode = 302;
   runFor(70000);
   EXPECT(contains(gHttpPosts.back(), "\"id\":\"23\""));
+
+  // A slow upload must not hold up the panel: while the POST is under way
+  // the racers on course are still updated at once.
+  gHttpLatencyMs = 4000;
+  size_t posts = gHttpPosts.size();
+  fromMaster("EVT,39.50 24");
+  uint32_t longestPassMs = 0;
+  uint32_t uploadEnd = sim::nowMs + 9000;
+  while ((int32_t)(sim::nowMs - uploadEnd) < 0) {
+    uint32_t before = sim::nowMs;
+    loop();
+    if (sim::nowMs - before > longestPassMs) longestPassMs = sim::nowMs - before;
+  }
+  EXPECT(longestPassMs < 50);
+  EXPECT(gHttpPosts.size() == posts + 1);
+  EXPECT(contains(gHttpPosts.back(), "\"id\":\"24\""));
+  EXPECT(resultsUploaded() == resultsTotal());
+  // Results deleted during an upload: the late answer must not move the
+  // new, empty file's position.
+  fromMaster("EVT,39.60 25");
+  runFor(3500);
+  EXPECT(gLastWebServer->request("/results-clear", {}));
+  runFor(9000);
+  EXPECT(resultsUploaded() == 0 && resultsTotal() == 0);
+  fromMaster("EVT,39.70 26");
+  runFor(12000);
+  EXPECT(contains(gHttpPosts.back(), "\"id\":\"26\""));
+  EXPECT(resultsUploaded() == 1 && resultsTotal() == 1);
+  gHttpLatencyMs = 0;
 
   // Master restart: version and settings are read again.
   m = outMark();

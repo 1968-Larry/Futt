@@ -3,8 +3,9 @@
 // Google Sheets (tools/sheets/Code.gs).
 //
 // Every result is written to flash first and uploaded afterwards, one row
-// at a time from the main loop, with back-off when the upload fails, so
-// nothing is lost when WiFi or Sheets is down.
+// at a time by a background task, with back-off when the upload fails, so
+// nothing is lost when WiFi or Sheets is down and a slow answer never holds
+// up the panel.
 //
 // Rows: rid, timestamp, mode, id, value, id2, value2, uncertain.
 //   STANDARD    id = racer number, value = time, id2/value2 = "split"/split time

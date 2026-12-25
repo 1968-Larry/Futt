@@ -381,8 +381,8 @@ void appLoop() {
   // Triggers first: a crossing queued here goes out in this iteration.
   TriggerEvent ev;
   while (ioTakeTrigger(&ev)) {
-    // On the master the buttons also drive the display's menu: they are
-    // acted on at release (see menu_buttons.h). A STARTIN input is always
+    // On the master the buttons also drive the display's menu, which
+    // decides when they are acted on (see menu_buttons.h). A STARTIN input is always
     // a start, even when it is set to BUTTON.
     if (isMaster() && ev.isButton && !(cfg.startIn != 0 && ev.pin == cfg.startIn)) {
       menuButtonsOnPress(ev.pin, ev.localMs);

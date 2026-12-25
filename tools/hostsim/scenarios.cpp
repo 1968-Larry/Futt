@@ -418,11 +418,20 @@ static void scenarioMaster() {
   EXPECT(!hasLine(displaySince(d0), "BTN,PLUS,SHORT"));
 
   // Menu closed, standard timing: MINUS = manual start, PLUS = manual finish.
+  // They act when pressed, not at release, and once however long held.
   d0 = mark();
-  sim::fallingEdge(39);
-  runFor(11000);
-  sim::fallingEdge(40);
-  runFor(500);
+  sim::setPinLevel(39, LOW);
+  runFor(20);
+  EXPECT(hasLine(displaySince(d0), "QUE,1"));
+  runFor(1500);
+  sim::setPinLevel(39, HIGH);
+  runFor(9480);
+  EXPECT(countPrefix(displaySince(d0), "QUE,") == 1);
+  sim::setPinLevel(40, LOW);
+  runFor(20);
+  EXPECT(hasLine(displaySince(d0), "QUE,0"));
+  sim::setPinLevel(40, HIGH);
+  runFor(480);
   ev = eventsOnly(displaySince(d0));
   printLines("manual start/finish", ev);
   EXPECT(ev.size() == 1);

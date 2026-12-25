@@ -7,9 +7,9 @@
 // the default settings).
 //
 // Menu closed: a long press (1 s) on SEL opens it. Any other press is a
-// normal button trigger, stamped with the time the button went down and
-// acted on when it is released (or, for MINUS/PLUS, when it has been held
-// long), so a long press on SEL never starts a heat.
+// normal button trigger, stamped with the time the button went down.
+// MINUS/PLUS are acted on at once; SEL when it is released, so a long press
+// on SEL never starts a heat.
 // Menu open: every press goes to the display as BTN,<SEL|MINUS|PLUS>,
 // <SHORT|LONG|REPEAT> and does nothing in timing. While open the master
 // also sends which inputs are active (INP). The display closes the menu
