@@ -66,12 +66,36 @@ typedef int portMUX_TYPE;
 #define portEXIT_CRITICAL(m) ((void)(m))
 
 // FreeRTOS: a task runs once, gHttpLatencyMs after it was created, from
-// delay() in the main loop.
+// delay() in the main loop. The "panel" task, which loops forever, gets one
+// pass in every delay(): vTaskDelay() throws to get out of it.
 typedef int BaseType_t;
 typedef void* TaskHandle_t;
 #define pdPASS 1
 BaseType_t xTaskCreatePinnedToCore(void (*fn)(void*), const char* name, uint32_t stack, void* arg,
                                    unsigned priority, TaskHandle_t* handle, BaseType_t core);
+struct TaskYield {};
+#define pdMS_TO_TICKS(ms) (ms)
+inline void vTaskDelay(uint32_t ticks) {
+  (void)ticks;
+  throw TaskYield();
+}
+typedef void* SemaphoreHandle_t;
+#define portMAX_DELAY 0xFFFFFFFFu
+extern int gPanelLockDepth;  // simulation: must be 0 when a task yields
+inline SemaphoreHandle_t xSemaphoreCreateRecursiveMutex() {
+  return &gPanelLockDepth;
+}
+inline BaseType_t xSemaphoreTakeRecursive(SemaphoreHandle_t m, uint32_t ticks) {
+  (void)m;
+  (void)ticks;
+  gPanelLockDepth++;
+  return pdPASS;
+}
+inline BaseType_t xSemaphoreGiveRecursive(SemaphoreHandle_t m) {
+  (void)m;
+  gPanelLockDepth--;
+  return pdPASS;
+}
 inline void vTaskDelete(TaskHandle_t task) {
   (void)task;
 }

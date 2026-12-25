@@ -75,7 +75,7 @@ static PeerRow gPeers[kMaxPeerRows];
 static int gPeerCount = 0;
 static int gRacers = 0;
 
-// Racer closest to the finish (RUN). The display counts on by itself.
+// Racer closest to the finish (RUN). The panel counts on by itself.
 static bool gRunning = false;
 static uint32_t gRunStartMs = 0;  // start of the run on our own clock
 static String gRunNumber;
@@ -150,21 +150,9 @@ static void refreshStatus() {
   panelSetStatus(linkClientState(), gRacers, standardTiming());
 }
 
-// Tenths only: hundredths would be a blur. The result has them.
-static void refreshRunning(uint32_t nowMs) {
-  if (!gRunning || !gLocal.showRunning || !standardTiming()) {
-    panelSetRunning("");
-    return;
-  }
-  unsigned long tenths = (uint32_t)(nowMs - gRunStartMs) / 100;
-  unsigned long seconds = tenths / 10;
-  char text[32];
-  if (seconds >= 60) {
-    snprintf(text, sizeof(text), "%02lu:%02lu.%lu", seconds / 60, seconds % 60, tenths % 10);
-  } else {
-    snprintf(text, sizeof(text), "%02lu.%lu", seconds, tenths % 10);
-  }
-  panelSetRunning(gRunNumber.length() > 0 ? String(text) + " " + gRunNumber : String(text));
+static void refreshRunning() {
+  bool on = gRunning && gLocal.showRunning && standardTiming();
+  panelSetRunning(on, gRunStartMs, gRunNumber);
 }
 
 // "<ms>[,<number>]" or "-"
@@ -176,7 +164,7 @@ static void handleRunning(const String& rest) {
     gRunStartMs = now - (uint32_t)(comma < 0 ? rest : rest.substring(0, comma)).toInt();
     gRunNumber = comma < 0 ? String("") : rest.substring(comma + 1);
   }
-  refreshRunning(now);
+  refreshRunning();
 }
 
 // ---------- Commands ----------
@@ -515,7 +503,7 @@ void linkTick(uint32_t nowMs) {
     }
   }
 
-  refreshRunning(millis());
+  refreshRunning();
 
   if (gQueueCount > 0 && (uint32_t)(nowMs - gLastSendMs) >= kSendGapMs) {
     const String& line = gQueue[gQueueHead];

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "local_settings.h"
+#include "logbuf.h"
 #include "master_link.h"
 #include "master_settings.h"
 #include "results.h"
@@ -218,6 +219,11 @@ int main(int argc, char** argv) {
   EXPECT(topRow() == "59.0 22" || topRow() == "59.1 22");
   runFor(1000);
   EXPECT(topRow().compare(0, 6, "01:00.") == 0);
+  // The main loop held up for a while (web page, flash): time goes on.
+  fromMaster("RUN,20000,22");
+  for (int i = 0; i < 100; i++) delay(10);
+  EXPECT(topRow() == "21.0 22");
+  EXPECT(gPanelLockDepth == 0);
   // Finish with another racer behind: the result goes to row two and the
   // next racer's time takes over. No number without a tag.
   fromMaster("EVT,01:00.12 22");
@@ -240,6 +246,21 @@ int main(int argc, char** argv) {
   msStore(msIndex("TIMINGMODE"), "STANDARD");
   fromMaster("RUN,-");
   gLocal.showRunning = false;
+
+  // The web page's log poll gets only what is new.
+  EXPECT(gLastWebServer->request("/log", {{"from", "0"}}));
+  std::string whole = gLastWebServer->response;
+  std::string next = whole.substr(0, whole.find(' '));
+  EXPECT(contains(whole, "FUTT display"));
+  EXPECT(gLastWebServer->request("/log", {{"from", next}}));
+  EXPECT(gLastWebServer->response == next + " " + next + "\n");
+  logLine("SYS", "something new");
+  EXPECT(gLastWebServer->request("/log", {{"from", next}}));
+  EXPECT(contains(gLastWebServer->response, " " + next + "\n["));
+  EXPECT(contains(gLastWebServer->response, "something new\n"));
+  EXPECT(gLastWebServer->response.size() < 80);
+  EXPECT(gLastWebServer->request("/log", {{"from", "999999"}}));  // display restarted
+  EXPECT(contains(gLastWebServer->response, "FUTT display"));
 
   // Peers reply.
   fromMaster("PEER,9,COUNT=1");

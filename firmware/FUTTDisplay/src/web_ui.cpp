@@ -84,7 +84,7 @@ a{color:#9cf;}
 static const char kLogSection[] = R"HTML(
 <h2>Log</h2>
 <div id="bar">
-<label>Show: <select id="filter" onchange="refresh()">
+<label>Show: <select id="filter" onchange="render()">
 <option value="all">All</option><option value="nodbg">All except master log</option>
 <option value="sys">System</option><option value="in">From master</option><option value="out">To master</option>
 <option value="ack">ACK</option><option value="warn">Warnings</option><option value="dbg">Master log (DBG)</option>
@@ -102,12 +102,18 @@ function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g
 async function copyLog(){const b=document.getElementById('copy');
  try{await navigator.clipboard.writeText(document.getElementById('log').innerText);b.textContent='Copied';}
  catch(e){b.textContent='Failed';}setTimeout(()=>b.textContent='Copy',1500);}
-async function refresh(){try{const r=await fetch('/log');const lines=(await r.text()).split('\n').filter(l=>l);
+let lines=[],next=0,busy=false;
+async function refresh(){if(busy)return;busy=true;try{const r=await fetch('/log?from='+next);
+ const got=(await r.text()).split('\n').filter(l=>l);const [n,first]=got.shift().split(' ').map(Number);
+ const isNew=got.length>0||first!==next;
+ if(first!==next)lines=[];
+ lines=lines.concat(got).slice(-500);next=n;if(isNew)render();}catch(e){}busy=false;}
+function render(){
  const el=document.getElementById('log');const f=document.getElementById('filter').value;
  const atEnd=el.scrollTop+el.clientHeight>=el.scrollHeight-5;
  el.innerHTML=lines.map(l=>{const t=tagOf(l);const g=t.startsWith('ack')?'ack':t;
   if(f==='nodbg'?g==='dbg':(f!=='all'&&f!==g))return '';return '<div class="t-'+t+'">'+esc(l)+'</div>';}).join('');
- if(document.getElementById('auto').checked&&atEnd)el.scrollTop=el.scrollHeight;}catch(e){}}
+ if(document.getElementById('auto').checked&&atEnd)el.scrollTop=el.scrollHeight;}
 setInterval(refresh,2000);refresh();
 </script></body></html>
 )HTML";
@@ -419,7 +425,9 @@ void webInit() {
     resultsClear();
     redirectHome("cleared");
   });
-  gServer.on("/log", HTTP_GET, []() { gServer.send(200, "text/plain", logText()); });
+  gServer.on("/log", HTTP_GET, []() {
+    gServer.send(200, "text/plain", logTextFrom(strtoul(gServer.arg("from").c_str(), nullptr, 10)));
+  });
   gServer.on("/log-download", HTTP_GET, []() {
     gServer.sendHeader("Content-Disposition", "attachment; filename=log.txt");
     gServer.send(200, "text/plain", logText());

@@ -13,7 +13,24 @@ static VirtualMatrixPanel* gPanel = nullptr;
 static const int kRows = 4;
 static const int kRowHeight = 8;
 static String gRows[kRows];
-static String gRunning;
+static String gRunning;  // the top row's text; empty = nobody on course
+static bool gRunOn = false;
+static uint32_t gRunStartMs = 0;
+static String gRunNumber;
+
+// The running time is drawn by its own task, everything else by the main
+// loop. Recursive: the functions here call each other.
+static SemaphoreHandle_t gMutex = nullptr;
+class PanelLock {
+ public:
+  PanelLock() {
+    if (gMutex != nullptr) xSemaphoreTakeRecursive(gMutex, portMAX_DELAY);
+  }
+  ~PanelLock() {
+    if (gMutex != nullptr) xSemaphoreGiveRecursive(gMutex);
+  }
+};
+static void runningTask(void* arg);
 
 static bool gMenuShown = false;
 static String gMenuText[kMenuLines];
@@ -49,18 +66,29 @@ bool panelInit(int brightness, int rotation) {
   gPanel->setRotation(rotation);
   gPanel->setTextSize(1);
   gPanel->setTextWrap(false);
+
+  gMutex = xSemaphoreCreateRecursiveMutex();
+  // Core 1 like the main loop, but ahead of it. Without the task the time is
+  // still updated from the main loop.
+  if (gMutex == nullptr ||
+      xTaskCreatePinnedToCore(runningTask, "panel", 4096, nullptr, 2, nullptr, 1) != pdPASS) {
+    logLine("SYS", "WARNING: no panel task - the running time may stutter");
+  }
   return true;
 }
 
 void panelSetBrightness(int brightness) {
+  PanelLock lock;
   if (gDma != nullptr) gDma->setBrightness8(brightness);
 }
 
 void panelSetRotation(int rotation) {
+  PanelLock lock;
   if (gPanel != nullptr) gPanel->setRotation(rotation);
 }
 
 void panelBootMessage(const String& line1, const String& line2) {
+  PanelLock lock;
   if (gPanel == nullptr) return;
   gPanel->fillScreen(0);
   gPanel->setFont(&TomThumb);
@@ -168,18 +196,53 @@ static void redraw() {
 }
 
 void panelAddLine(const String& text) {
+  PanelLock lock;
   for (int i = kRows - 1; i > 0; i--) gRows[i] = gRows[i - 1];
   gRows[0] = text;
   redraw();
 }
 
-void panelSetRunning(const String& text) {
+// Tenths only: hundredths would be a blur. The result has them.
+static void updateRunning() {
+  String text;
+  if (gRunOn) {
+    unsigned long tenths = (uint32_t)(millis() - gRunStartMs) / 100;
+    unsigned long seconds = tenths / 10;
+    char buf[32];
+    if (seconds >= 60) {
+      snprintf(buf, sizeof(buf), "%02lu:%02lu.%lu", seconds / 60, seconds % 60, tenths % 10);
+    } else {
+      snprintf(buf, sizeof(buf), "%02lu.%lu", seconds, tenths % 10);
+    }
+    text = buf;
+    if (gRunNumber.length() > 0) text += " " + gRunNumber;
+  }
   if (text == gRunning) return;
   gRunning = text;
   if (!gMenuShown) redraw();
 }
 
+static void runningTask(void* arg) {
+  (void)arg;
+  for (;;) {
+    {
+      PanelLock lock;
+      updateRunning();
+    }
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+}
+
+void panelSetRunning(bool running, uint32_t startMs, const String& number) {
+  PanelLock lock;
+  gRunOn = running;
+  gRunStartMs = startMs;
+  gRunNumber = number;
+  updateRunning();
+}
+
 void panelSetStatus(ClientState clients, int racersOnCourse, bool showRacers) {
+  PanelLock lock;
   if (clients == gClients && racersOnCourse == gRacers && showRacers == gShowRacers) return;
   gClients = clients;
   gRacers = racersOnCourse;
@@ -188,6 +251,7 @@ void panelSetStatus(ClientState clients, int racersOnCourse, bool showRacers) {
 }
 
 void panelShowMenu(const String* lines, const MenuColor* colors, int count) {
+  PanelLock lock;
   if (count > kMenuLines) count = kMenuLines;
   bool same = gMenuShown && count == gMenuCount;
   for (int i = 0; i < count && same; i++) {
@@ -204,6 +268,7 @@ void panelShowMenu(const String* lines, const MenuColor* colors, int count) {
 }
 
 void panelHideMenu() {
+  PanelLock lock;
   if (!gMenuShown) return;
   gMenuShown = false;
   redraw();

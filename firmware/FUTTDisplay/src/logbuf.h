@@ -14,3 +14,9 @@ String uptimeText();
 
 // The whole ring, oldest first, one line per row.
 String logText();
+
+// For the web page, which polls: only the lines from number `from` on (lines
+// are counted from boot). First a row "<next> <first>": the number to ask
+// for next time, and the number of the first line that follows. Everything
+// that is left if `from` is unknown or already overwritten.
+String logTextFrom(unsigned long from);
