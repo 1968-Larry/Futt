@@ -4,7 +4,7 @@
 
 ## 1. Vad FUTT är
 
-FUTT (Free Universal Training Timer) är ett tidtagningssystem med fotoceller för träning, byggt för alpint men användbart på alla banor där åkarna startar en i taget och inte kör om varandra. Det är inte gjort för tävling. Manualen gäller master 1.11.1 och display 1.9.1.
+FUTT (Free Universal Training Timer) är ett tidtagningssystem med fotoceller för träning, byggt för alpint men användbart på alla banor där åkarna startar en i taget och inte kör om varandra. Det är inte gjort för tävling. Manualen gäller master 1.11.1 och display 1.9.2.
 
 Vid målet står en enda låda, målenheten. Den innehåller två separata delar, mastern och displayen. De har var sitt kort och var sin firmware och är kopplade till varandra med en kabel inne i lådan. Till målenheten kan upp till två trådlösa enheter anslutas. Bara mastern är nödvändig.
 
@@ -103,7 +103,7 @@ Displayen är en LED-panel på 64 × 32 punkter. Den visar de fyra senaste resul
 
 ### När displayen startar
 
-Först visas `FUTT 1.9.1` och `STARTING...`. När WiFi är klart visas `WIFI OK` och displayens IP-adress. Hittar displayen inget känt nätverk visas i stället `AP: FUTT-Display` och adressen 192.168.4.1. Så fort mastern skickar data ersätts startbilden av resultatvyn. IP-adressen finns sedan kvar under menyvalet WiFi.
+Först visas `FUTT 1.9.2` och `STARTING...`. När WiFi är klart visas `WIFI OK` och displayens IP-adress. Hittar displayen inget känt nätverk visas i stället `AP: FUTT-Display` och adressen 192.168.4.1. Så fort mastern skickar data ersätts startbilden av resultatvyn. IP-adressen finns sedan kvar under menyvalet WiFi.
 
 ### Resultatvyn
 

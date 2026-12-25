@@ -297,6 +297,31 @@ static void handleConfigLine(uint32_t seq, const String& rest) {
   linkSendSetting(idx);
 }
 
+// A unit's status, from CLI (sent when it changes) or PEER (asked for at
+// start-up and every 30 s). Without PEER a display that restarts would not
+// know about units that were already online.
+static void noteClient(const String& mac, bool online, int batteryMv) {
+  int i = 0;
+  while (i < gClientCount && gClients[i].mac != mac) i++;
+  bool isNew = i == gClientCount;
+  if (isNew) {
+    if (gClientCount >= kMaxClients) return;
+    gClients[gClientCount].mac = mac;
+    gClients[gClientCount].batteryMv = 0;
+    gClientCount++;
+  }
+  bool changed = isNew || gClients[i].online != online;
+  bool wasLow = gClients[i].batteryMv > 0 && gClients[i].batteryMv < dcfg::kBatteryLowMv;
+  bool isLow = batteryMv > 0 && batteryMv < dcfg::kBatteryLowMv;
+  gClients[i].online = online;
+  gClients[i].batteryMv = batteryMv;
+  if (!changed && isLow == wasLow) return;
+  logLine("SYS", "Unit " + mac + (online ? " online" : " offline") +
+                     (batteryMv > 0 ? ", battery " + String(batteryMv) + " mV" : String("")) +
+                     (isLow && !wasLow ? " - LOW" : ""));
+  refreshStatus();
+}
+
 static void handlePeerLine(const String& rest) {
   if (rest.startsWith("COUNT=")) {
     gPeerCount = 0;
@@ -311,6 +336,7 @@ static void handlePeerLine(const String& rest) {
   p.firmware = kvField(rest, "FW");
   p.config = kvField(rest, "CONFIG");
   p.batteryMv = kvField(rest, "BATT").toInt();
+  if (p.mac.length() > 0) noteClient(p.mac, p.online, p.batteryMv);
 }
 
 static void handleClientPush(const String& rest) {
@@ -322,22 +348,7 @@ static void handleClientPush(const String& rest) {
   int comma2 = fields.indexOf(',');
   bool online = (comma2 < 0 ? fields : fields.substring(0, comma2)) == "1";
   int batteryMv = comma2 < 0 ? 0 : fields.substring(comma2 + 1).toInt();
-  int i = 0;
-  while (i < gClientCount && gClients[i].mac != mac) i++;
-  if (i == gClientCount) {
-    if (gClientCount >= kMaxClients) return;
-    gClients[gClientCount].mac = mac;
-    gClients[gClientCount].batteryMv = 0;
-    gClientCount++;
-  }
-  bool wasLow = gClients[i].batteryMv > 0 && gClients[i].batteryMv < dcfg::kBatteryLowMv;
-  bool isLow = batteryMv > 0 && batteryMv < dcfg::kBatteryLowMv;
-  gClients[i].online = online;
-  gClients[i].batteryMv = batteryMv;
-  logLine("SYS", "Unit " + mac + (online ? " online" : " offline") +
-                     (batteryMv > 0 ? ", battery " + String(batteryMv) + " mV" : String("")) +
-                     (isLow && !wasLow ? " - LOW" : ""));
-  refreshStatus();
+  noteClient(mac, online, batteryMv);
 }
 
 static void handleAck(uint32_t seq, const String& rest) {

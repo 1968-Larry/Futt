@@ -176,6 +176,13 @@ int main(int argc, char** argv) {
   }
   EXPECT(topRow() == "Flash");
 
+  // A display that restarted: units already online are known from PEERS,
+  // with no CLI push.
+  EXPECT(linkClientState() == ClientState::None);
+  fromMaster("PEER,8,COUNT=1");
+  fromMaster("PEER,8,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.5.0;CONFIG=OK;BATT=0");
+  EXPECT(linkClientState() == ClientState::All);
+
   // Status pushes from two units.
   fromMaster("CLI,AA0000000001,1");
   fromMaster("CLI,AA0000000002,1");
