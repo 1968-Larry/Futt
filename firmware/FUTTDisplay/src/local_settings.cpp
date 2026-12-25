@@ -5,7 +5,7 @@
 #include "../display_config.h"
 
 LocalSettings gLocal = {
-    80, 2, dcfg::kDefaultMasterBaud, true, dcfg::kDefaultPassword, dcfg::kDefaultPassword};
+    80, 2, dcfg::kDefaultMasterBaud, true, false, dcfg::kDefaultPassword, dcfg::kDefaultPassword};
 
 static const char* kNamespace = "display";
 
@@ -16,6 +16,7 @@ void localSettingsLoad() {
   gLocal.rotation = prefs.getInt("rotation", 2);
   gLocal.masterBaud = prefs.getLong("baud", dcfg::kDefaultMasterBaud);
   gLocal.showFlagged = prefs.getBool("showflagged", true);
+  gLocal.showRunning = prefs.getBool("showrunning", false);
   gLocal.apPassword = prefs.getString("appass", dcfg::kDefaultPassword);
   gLocal.otaPassword = prefs.getString("otapass", dcfg::kDefaultPassword);
   prefs.end();
@@ -30,6 +31,7 @@ void localSettingsSave() {
   prefs.putInt("rotation", gLocal.rotation);
   prefs.putLong("baud", gLocal.masterBaud);
   prefs.putBool("showflagged", gLocal.showFlagged);
+  prefs.putBool("showrunning", gLocal.showRunning);
   prefs.putString("appass", gLocal.apPassword);
   prefs.putString("otapass", gLocal.otaPassword);
   prefs.end();

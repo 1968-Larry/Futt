@@ -75,6 +75,11 @@ static PeerRow gPeers[kMaxPeerRows];
 static int gPeerCount = 0;
 static int gRacers = 0;
 
+// Racer closest to the finish (RUN). The display counts on by itself.
+static bool gRunning = false;
+static uint32_t gRunStartMs = 0;  // start of the run on our own clock
+static String gRunNumber;
+
 struct ClientEntry {
   String mac;
   bool online;
@@ -136,10 +141,42 @@ ClientState linkClientState() {
   return online == gClientCount ? ClientState::All : ClientState::Partial;
 }
 
-static void refreshStatus() {
+static bool standardTiming() {
   int mode = msIndex("TIMINGMODE");
-  bool standard = mode < 0 || msValue(mode) == "STANDARD";
-  panelSetStatus(linkClientState(), gRacers, standard);
+  return mode < 0 || msValue(mode) == "STANDARD";
+}
+
+static void refreshStatus() {
+  panelSetStatus(linkClientState(), gRacers, standardTiming());
+}
+
+// Tenths only: hundredths would be a blur. The result has them.
+static void refreshRunning(uint32_t nowMs) {
+  if (!gRunning || !gLocal.showRunning || !standardTiming()) {
+    panelSetRunning("");
+    return;
+  }
+  unsigned long tenths = (uint32_t)(nowMs - gRunStartMs) / 100;
+  unsigned long seconds = tenths / 10;
+  char text[32];
+  if (seconds >= 60) {
+    snprintf(text, sizeof(text), "%02lu:%02lu.%lu", seconds / 60, seconds % 60, tenths % 10);
+  } else {
+    snprintf(text, sizeof(text), "%02lu.%lu", seconds, tenths % 10);
+  }
+  panelSetRunning(gRunNumber.length() > 0 ? String(text) + " " + gRunNumber : String(text));
+}
+
+// "<ms>[,<number>]" or "-"
+static void handleRunning(const String& rest) {
+  uint32_t now = millis();
+  gRunning = rest.length() > 0 && isDigit(rest.charAt(0));
+  if (gRunning) {
+    int comma = rest.indexOf(',');
+    gRunStartMs = now - (uint32_t)(comma < 0 ? rest : rest.substring(0, comma)).toInt();
+    gRunNumber = comma < 0 ? String("") : rest.substring(comma + 1);
+  }
+  refreshRunning(now);
 }
 
 // ---------- Commands ----------
@@ -171,6 +208,10 @@ void linkRequestVersion() {
 
 void linkRequestPeers() {
   sendCommand("GET", "PEERS", "PEERS");
+}
+
+void linkRequestCourse() {
+  sendCommand("GET", "COURSE", "COURSE");
 }
 
 static void scheduleClock(uint32_t nowMs, uint32_t delayMs) {
@@ -379,6 +420,7 @@ void linkHandleLine(const String& raw) {
     logLine("SYS", "Master started");
     gClientCount = 0;
     gRacers = 0;
+    gRunning = false;
     refreshStatus();
     linkRequestVersion();
     linkSyncSettings();
@@ -393,6 +435,10 @@ void linkHandleLine(const String& raw) {
   if (line.startsWith("QUE,")) {
     gRacers = (int)line.substring(4).toInt();
     refreshStatus();
+    return;
+  }
+  if (line.startsWith("RUN,")) {
+    handleRunning(line.substring(4));
     return;
   }
   if (line.startsWith("CLI,")) {
@@ -468,6 +514,8 @@ void linkTick(uint32_t nowMs) {
       if (gRx.length() > kMaxLine) gRx = "";
     }
   }
+
+  refreshRunning(millis());
 
   if (gQueueCount > 0 && (uint32_t)(nowMs - gLastSendMs) >= kSendGapMs) {
     const String& line = gQueue[gQueueHead];

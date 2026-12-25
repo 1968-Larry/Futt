@@ -13,6 +13,7 @@ static VirtualMatrixPanel* gPanel = nullptr;
 static const int kRows = 4;
 static const int kRowHeight = 8;
 static String gRows[kRows];
+static String gRunning;
 
 static bool gMenuShown = false;
 static String gMenuText[kMenuLines];
@@ -140,7 +141,14 @@ static void redraw() {
   gPanel->fillScreen(0);
   static const uint8_t kAge[kRows][3] = {
       {0, 255, 0}, {100, 200, 0}, {200, 100, 0}, {100, 100, 100}};
-  for (int row = 0; row < kRows; row++) {
+  int top = 0;  // first panel row for results
+  if (gRunning.length() > 0) {
+    gPanel->setTextColor(gPanel->color565(255, 255, 255));
+    gPanel->setCursor(0, 0);
+    gPanel->print(gRunning);
+    top = 1;
+  }
+  for (int row = 0; row + top < kRows; row++) {
     if (gRows[row].length() == 0) continue;
     int cls = paraRowClass(gRows[row]);
     uint16_t color;
@@ -152,7 +160,7 @@ static void redraw() {
       color = gPanel->color565(kAge[row][0], kAge[row][1], kAge[row][2]);
     }
     gPanel->setTextColor(color);
-    gPanel->setCursor(0, row * kRowHeight);
+    gPanel->setCursor(0, (row + top) * kRowHeight);
     gPanel->print(gRows[row]);
   }
   drawStatusColumn();
@@ -163,6 +171,12 @@ void panelAddLine(const String& text) {
   for (int i = kRows - 1; i > 0; i--) gRows[i] = gRows[i - 1];
   gRows[0] = text;
   redraw();
+}
+
+void panelSetRunning(const String& text) {
+  if (text == gRunning) return;
+  gRunning = text;
+  if (!gMenuShown) redraw();
 }
 
 void panelSetStatus(ClientState clients, int racersOnCourse, bool showRacers) {

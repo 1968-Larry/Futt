@@ -46,7 +46,7 @@ pio run -t upload
 | Section | What it does |
 |---|---|
 | Master | Firmware and protocol version of the master, the units it knows (role, online, last seen, firmware, config state), number of clients online and racers on course. Refreshed every 30 s. |
-| Display | Brightness, rotation, baud rate to the master, and whether unconfirmed (`*`) results are shown on the panel. They are always stored. |
+| Display | Brightness, rotation, baud rate to the master, and whether unconfirmed (`*`) results are shown on the panel (they are always stored). Running time of the racer closest to the finish on the top row, on or off (off by default). |
 | Passwords | Passwords for the access point and for OTA uploads; restart the display. A note is shown while the default password is in use. |
 | Master settings | All master settings ([display-api.md](display-api.md#5-settings)), grouped. Only changed values are sent. An `ACK,ERR` from the master is shown next to the setting. |
 | Results | Download as CSV, Google Sheets settings, send everything again, clear. |

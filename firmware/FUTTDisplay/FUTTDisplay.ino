@@ -69,6 +69,7 @@ void setup() {
   // master that is not running yet will send RDY,MASTER later.
   linkRequestVersion();
   linkSyncSettings();
+  linkRequestCourse();  // racers may be on course if only the display restarted
   logLine("SYS", "Ready");
 }
 

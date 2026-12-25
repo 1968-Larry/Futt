@@ -14,6 +14,9 @@ void displaySendReady();                  // RDY,MASTER
 void displaySendEvent(const char* line);  // EVT,<line>
 void displaySendDebug(const char* line);  // DBG,<line>
 void displayPushQueueCount(int count);    // QUE,<n>
+// RUN,<ms>[,<number>] / RUN,-: running time of the racer closest to the
+// finish. tag as from formatRacerTag().
+void displayPushRunning(bool running, uint32_t elapsedMs, const char* tag);
 void displayPushPeerStatus(const uint8_t* mac, bool online,
                            uint16_t batteryMv);                // CLI,<mac>,<0|1>,<mV>
 void displaySendMenu(bool open);                               // MENU,OPEN / MENU,CLOSE

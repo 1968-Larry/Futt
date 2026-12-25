@@ -437,6 +437,41 @@ static void scenarioMaster() {
   EXPECT(ev.size() == 1);
   if (ev.size() == 1) EXPECT(ev[0].compare(0, 5, "11.00") == 0);
 
+  // Two on course, the first one falls: PRG strikes them, and the finish
+  // goes to the second.
+  d0 = mark();
+  sim::setPinLevel(39, LOW);
+  runFor(20);
+  EXPECT(hasLine(displaySince(d0), "QUE,1"));
+  EXPECT(countPrefix(displaySince(d0), "RUN,") == 1);
+  sim::setPinLevel(39, HIGH);
+  runFor(2980);
+  sim::fallingEdge(39);
+  runFor(1000);
+  std::vector<std::string> course = command("GET,43,COURSE");
+  EXPECT(hasLine(course, "QUE,2"));
+  EXPECT(countPrefix(course, "RUN,40") == 1);
+  d0 = mark();
+  pressPrg();
+  runFor(100);
+  course = displaySince(d0);
+  EXPECT(hasLine(course, "EVT,DNF"));
+  EXPECT(hasLine(course, "QUE,1"));
+  EXPECT(countPrefix(course, "RUN,1") == 1);
+  runFor(9870);
+  d0 = mark();
+  sim::fallingEdge(40);
+  runFor(500);
+  ev = eventsOnly(displaySince(d0));
+  printLines("finish after a DNF", ev);
+  EXPECT(ev.size() == 1);
+  if (ev.size() == 1) EXPECT(ev[0].compare(0, 3, "11.") == 0);
+  EXPECT(hasLine(displaySince(d0), "RUN,-"));
+  d0 = mark();
+  pressPrg();  // nobody on course: nothing happens
+  runFor(100);
+  EXPECT(eventsOnly(displaySince(d0)).empty());
+
   // A start left over from before a master restart (stamped in the
   // future, or far in the past) is not queued.
   {
@@ -454,8 +489,13 @@ static void scenarioMaster() {
   }
 
   // ----- SUPERDEBUG fetch from START -----
-  // Keep START online first.
+  // Keep START and SPLIT online first.
   deliver(frame(FrameType::SyncReply, kStartMac, 0, &reply, sizeof(reply)));
+  {
+    SyncReplyBody splitReply = reply;
+    splitReply.role = (uint8_t)Role::Split;
+    deliver(frame(FrameType::SyncReply, kSplitMac, 0, &splitReply, sizeof(splitReply)));
+  }
   d0 = mark();
   s0 = sentMark();
   EXPECT(hasLine(command("SET,16,SUPERDEBUGFETCH,1"), "ACK,16,OK"));

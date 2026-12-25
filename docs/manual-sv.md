@@ -4,7 +4,7 @@
 
 ## 1. Vad FUTT är
 
-FUTT (Free Universal Training Timer) är ett tidtagningssystem med fotoceller för träning, byggt för alpint men användbart på alla banor där åkarna startar en i taget och inte kör om varandra. Det är inte gjort för tävling. Manualen gäller master 1.11.1 och display 1.9.2.
+FUTT (Free Universal Training Timer) är ett tidtagningssystem med fotoceller för träning, byggt för alpint men användbart på alla banor där åkarna startar en i taget och inte kör om varandra. Det är inte gjort för tävling. Manualen gäller master 1.12.0 och display 1.10.0.
 
 Vid målet står en enda låda, målenheten. Den innehåller två separata delar, mastern och displayen. De har var sitt kort och var sin firmware och är kopplade till varandra med en kabel inne i lådan. Till målenheten kan upp till två trådlösa enheter anslutas. Bara mastern är nödvändig.
 
@@ -38,7 +38,7 @@ Lådan drivs av ett 18 V Milwaukee-batteri.
 
 ### Knappar
 
-På lådan finns tre knappar: **PRG**, **minus** och **plus**. Med dem öppnar du menyn och ändrar inställningar, se avsnitt 3. Med menyn stängd är minus en manuell start och plus en manuell målgång. I paraslalom startar PRG och minus ett heat.
+På lådan finns tre knappar: **PRG**, **minus** och **plus**. Med dem öppnar du menyn och ändrar inställningar, se avsnitt 3. Med menyn stängd är minus en manuell start och plus en manuell målgång, och ett kort tryck på PRG stryker en åkare som kört ur. I paraslalom startar PRG och minus ett heat.
 
 ### Uttagens namn i menyn
 
@@ -58,7 +58,7 @@ Med lådans tre knappar kan du se status och ändra de vanligaste inställningar
 
 | Knapp | Menyn stängd | Menyn öppen |
 | --- | --- | --- |
-| PRG kort tryck | Som förut (se nedan) | Nästa menyval. En osparad ändring släpps. |
+| PRG kort tryck | Stryker åkaren närmast mål, DNF (standard). Startar ett heat (paraslalom). | Nästa menyval. En osparad ändring släpps. |
 | PRG håll 1 s | Öppnar menyn | Sparar en ändrad inställning. Utan ändring: stänger menyn. |
 | Minus | Manuell start (standard). Startar ett heat (paraslalom). | Ändrar värdet nedåt. På statussidor: föregående val. |
 | Plus | Manuell målgång (standard) | Ändrar värdet uppåt. På statussidor: nästa val. |
@@ -69,9 +69,13 @@ Håller du inne minus eller plus upprepas stegen, och efter en stund tar de tio 
 
 I standardläget är minus en manuell start och plus en manuell målgång, praktiskt om en fotocell krånglar eller för att testa. En manuell start har ingen tagg, så resultatet visas med \* om match-läget är HYBRID. I paraslalom startar PRG och minus ett heat. Minus och plus räknas direkt när du trycker. PRG räknas när du släpper den, men tiden tas från när du tryckte ned den. Därför startar ett långt tryck på PRG aldrig ett heat av misstag. Medan menyn är öppen gör knapparna ingenting i tidtagningen.
 
+### När en åkare kör ur
+
+Tryck kort på PRG med menyn stängd (standardläget). Då stryks den åkare som är närmast mål, alltså den som startade först av dem i banan. Displayen visar `DNF`, en vit punkt släcks och inget resultat sparas. Stryker du inte åkaren kan nästa målgång räknas på fel person, särskilt utan taggar. Har någon längre bak kört ur: vänta tills åkarna framför har gått i mål och tryck sedan. Strykningen går inte att ångra. Precis efter att menyn stängts räknas inte PRG (1,5 s).
+
 ### Menyns innehåll
 
-Menyn visar bara de val som hör till det läge systemet kör i. Överst står valets nummer, till exempel 10/11.
+Menyn visar bara de val som hör till det läge systemet kör i. Överst står valets nummer, till exempel 10/12.
 
 | Val | Typ | Visar eller ändrar |
 | --- | --- | --- |
@@ -87,6 +91,7 @@ Menyn visar bara de val som hör till det läge systemet kör i. Överst står v
 | Min time | Inställning | Kortaste godkända åktid (standard) |
 | Norm time | Inställning | Normal åktid (standard) |
 | Max course | Inställning | Hur länge en åkare får vara i banan innan den tas bort (standard) |
+| Run time | Inställning | Löpande tid på översta raden, ON eller OFF (standard) |
 | Max gap | Inställning | Största visade marginal i paraslalom |
 | Cooldown | Inställning | Spärrtid efter ett heat (paraslalom) eller en mätning (speed) |
 | Gate 1 / Gate 2 | Inställning | Vilket uttag som är grind 1 och grind 2 (speed) |
@@ -103,7 +108,7 @@ Displayen är en LED-panel på 64 × 32 punkter. Den visar de fyra senaste resul
 
 ### När displayen startar
 
-Först visas `FUTT 1.9.2` och `STARTING...`. När WiFi är klart visas `WIFI OK` och displayens IP-adress. Hittar displayen inget känt nätverk visas i stället `AP: FUTT-Display` och adressen 192.168.4.1. Så fort mastern skickar data ersätts startbilden av resultatvyn. IP-adressen finns sedan kvar under menyvalet WiFi.
+Först visas `FUTT 1.10.0` och `STARTING...`. När WiFi är klart visas `WIFI OK` och displayens IP-adress. Hittar displayen inget känt nätverk visas i stället `AP: FUTT-Display` och adressen 192.168.4.1. Så fort mastern skickar data ersätts startbilden av resultatvyn. IP-adressen finns sedan kvar under menyvalet WiFi.
 
 ### Resultatvyn
 
@@ -114,11 +119,16 @@ Raderna får färg efter ålder: den nyaste är grön, sedan gulgrön, orange oc
 | `38.09 20` | Åktid 38,09 s för åkare nummer 20 |
 | `1:02.45 20` | Över en minut visas minuter:sekunder |
 | `41.32 *17` | Stjärnan betyder att identiteten inte är bekräftad: systemet tror att det är nummer 17 |
+| `DNF 22` | Åkare 22 ströks med PRG och sparas inte |
 | `25.00` | Ingen tagg används (NOCHIP eller lokal start) |
 | `+01.67` / `-00.42` | Skillnad mot åkarens personbästa |
 | `S 22.85 20` | Mellantid från SPLIT |
 | `A 14.00` / `B +0.34` | Paraslalom: vinnande bana och tid, förlorande bana och marginal |
 | `36.0 km/h` | Speed: uppmätt fart |
+
+### Löpande tid
+
+Slå på **Run time** i menyn eller **Show running time** på webbsidan (avstängt från början). När någon är i banan visar översta raden i vitt den löpande tiden, i tiondelar, för åkaren som är närmast mål. De tre senaste resultaten visas under. Vid målgång flyttas resultatet ned till raden under och nästa åkares tid tar över. Är banan tom visas fyra resultat som vanligt. Gäller bara standardläget.
 
 ### Statuskolumnen
 
@@ -273,7 +283,7 @@ Displayen har en webbsida där du ser status, ändrar alla inställningar och h�
 | Del | Vad du gör där |
 | --- | --- |
 | Master | Ser masterns firmware, vilka enheter den känner till och om de är online, samt antal åkare i banan. Uppdateras var 30:e sekund. |
-| Display | Ställer ljusstyrka, rotation, hastigheten mot mastern och om resultat med `*` ska visas på panelen. De sparas alltid. |
+| Display | Ställer ljusstyrka, rotation, hastigheten mot mastern och om resultat med `*` ska visas på panelen (de sparas alltid) och om löpande tid ska visas. |
 | Passwords | Byter lösenord för displayens eget WiFi-nät och för uppdatering via WiFi. Startar om displayen. |
 | Master settings | Alla masterns inställningar i grupper. Bara ändrade värden skickas. Avvisar mastern ett värde visas felet bredvid inställningen. |
 | Results | Laddar ned resultaten som CSV, ställer in uppladdning till Google Sheets, skickar allt igen eller rensar. |
@@ -423,6 +433,7 @@ När en ny version kommer: uppdatera displayen först, sedan mastern och sist ST
 | `*` vid många resultat | Taggen hörs inte tillräckligt bra vid målet | Kontrollera taggens placering och batteri, eller sänk `FINISHRSSIMIN` |
 | Ingen tid trots start och mål | Målgången kom före Min time, eller åkaren hade tagits bort efter Max course | Kontrollera Min time och Max course |
 | Två starter eller två målgångar för samma åkare | Startgrinden studsar när den stängs, eller strålen bryts två gånger | Höj `REARM` (till exempel 2000 ms för en startgrind som alltid är stängd minst 3 s före nästa åkare) |
+| Fel åkare får tiden efter att någon kört ur | Åkaren ligger kvar i kön | Stryk åkaren med ett kort tryck på PRG |
 | Statuspunkten är orange | Någon START- eller SPLIT-enhet är offline | Se menyvalet Clients. Kontrollera batteri och räckvidd. |
 | En enhet syns aldrig | Fel systemlösenord eller äldre firmware | Jämför systemnyckeln vid uppstart med masterns. Uppdatera firmware. |
 | Knapparna startar inget heat | Menyn är öppen | Stäng menyn med ett långt tryck på PRG, eller vänta 30 s |

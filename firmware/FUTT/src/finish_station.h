@@ -28,5 +28,11 @@ void finishOnSplitCrossing(const CrossingBody& body);
 void finishOnTrigger(uint32_t syncedMs, uint8_t pin);  // master's own photocell
 void finishTick(uint32_t nowMs);
 
+// The racer closest to the finish did not finish: take them off the course
+// without a result, so the next finish goes to the right racer.
+void finishStrikeFirst();
+// Tells the display who is on course (QUE and RUN).
+void finishPushCourse();
+
 int finishQueueCount();
 const ResultStore& finishResults();

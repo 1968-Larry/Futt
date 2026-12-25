@@ -1,6 +1,6 @@
 # FUTT master ↔ display serial API
 
-Firmware 1.11.1. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
+Firmware 1.12.0. Reference for the external display's firmware: the physical link, the line format, every message in both directions and all settings.
 
 **Contents**
 1. [Physical link](#1-physical-link)
@@ -98,7 +98,7 @@ See [4](#4-display--master).
 
 ### `VER,<seq>,...` — reply to `GET,<seq>,VERSION`
 ```
-VER,<seq>,FW=1.11.1;PROTO=A3;ROLE=MASTER
+VER,<seq>,FW=1.12.0;PROTO=A3;ROLE=MASTER
 ```
 `PROTO` is the LoRa protocol version (hex). All units must run firmware with the same value.
 
@@ -116,7 +116,10 @@ CLOCK,<seq>,2026-12-05T17:28:00Z,VALID=1
 The master's DS3231 real-time clock, read when the request arrives, always UTC. `VALID=0` means the clock's oscillator has stopped since it was last set (it lost all power, or was never set): the time is meaningless until a `SET,<seq>,CLOCK,...`. A master without an RTC answers `ACK,<seq>,ERR,no RTC`.
 
 ### `QUE,<n>`
-Pushed whenever the number of racers on course changes (left start, finished, or removed after `EXPECTEDMAXAGE`). Standard timing only.
+Pushed whenever the number of racers on course changes (left start, finished, or struck with PRG, or removed after `EXPECTEDMAXAGE`). Standard timing only.
+
+### `RUN,<ms>[,<number>]` / `RUN,-`
+Pushed right after every `QUE`: the racer closest to the finish (the first in the queue) and how long they have been on course when the line is sent. `<number>` is the tag's minor number, with `*` before it when START was unsure, and left out without a tag. The display counts on by itself. `RUN,-` = nobody on course. Standard timing only.
 
 ### `CLI,<mac>,<0|1>,<mV>`
 Pushed when a unit comes online (`1`) or goes offline (`0`, nothing heard for `PEERTIMEOUT`), and when its battery is first reported or crosses the low mark (3450 mV) either way. `<mV>` = the unit's battery voltage, `0` = none reported. The display shows a red status dot while an online unit's battery is low.
@@ -167,6 +170,9 @@ Reply: `VER`.
 
 ### `GET,<seq>,PEERS`
 Reply: `PEER`.
+
+### `GET,<seq>,COURSE`
+Who is on course now. Reply: one `QUE` and one `RUN` line (without `<seq>`). For a display that restarted while racers were on course.
 
 ### `GET,<seq>,CLOCK`
 Reply: `CLOCK`, or `ACK,<seq>,ERR,no RTC`.
@@ -422,7 +428,7 @@ Transfer is slow: about 80 bytes per second, so a full level-1 buffer (around 15
 ```
 Master → RDY,MASTER
 Display → GET,1,VERSION
-Master → VER,1,FW=1.11.1;PROTO=A3;ROLE=MASTER
+Master → VER,1,FW=1.12.0;PROTO=A3;ROLE=MASTER
 Display → GET,2,SETTINGS
 Master → CFG,2,MODE=HYBRID
          ... one line per setting ...
@@ -445,8 +451,8 @@ Master → EVT,17.19 *22
 ```
 Display → GET,3,PEERS
 Master → PEER,3,COUNT=2
-         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.11.1;CONFIG=OK
-         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.11.1;CONFIG=PENDING
+         PEER,3,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.12.0;CONFIG=OK
+         PEER,3,MAC=AA0000000002;ROLE=SPLIT;ONLINE=1;LASTSEEN=12040;FW=1.12.0;CONFIG=PENDING
 ```
 
 **Shrinking a table that holds more**
@@ -463,7 +469,7 @@ Master → RDY,MASTER
 
 The master has three buttons: **SEL** is the PRG button (GPIO0), **MINUS** and **PLUS** are the first and second input set to `BUTTON` (in the order 2, 3, 4, 5, 6, 7, 38, 39, 40 — GPIO39 and GPIO40 with the default settings). The menu itself runs on the display and is drawn on the panel over the result rows.
 
-**Menu closed.** A long press (1 s) on SEL opens it (`MENU,OPEN`). In standard timing MINUS is a manual start (like `STARTIN`: no tag) and PLUS a manual finish; in paraslalom SEL and MINUS start a heat; otherwise a press is only logged. MINUS and PLUS are acted on as soon as they are pressed, SEL when it is released; the time is always when the button went down. So holding SEL to open the menu never starts a heat. An input that is `STARTIN` is always a start, never a menu button.
+**Menu closed.** A long press (1 s) on SEL opens it (`MENU,OPEN`). In standard timing MINUS is a manual start (like `STARTIN`: no tag) and PLUS a manual finish; SEL strikes the racer closest to the finish, who did not finish: `EVT,DNF<tag>` is sent, nothing is stored, and the next finish goes to the next racer (ignored for 1.5 s after the menu closed). In paraslalom SEL and MINUS start a heat; otherwise a press is only logged. MINUS and PLUS are acted on as soon as they are pressed, SEL when it is released; the time is always when the button went down. So holding SEL to open the menu never starts a heat. An input that is `STARTIN` is always a start, never a menu button.
 
 **Menu open.** Presses go to the display as `BTN` and do nothing in timing.
 
@@ -477,5 +483,6 @@ Closing from the display sends `SET,<seq>,MENU,0`. The display closes after 30 s
 
 **Items** (only those for the current `TIMINGMODE`):
 - Status: clients online, timing (mode, match mode, racers on course, start source), inputs (live, from `INP`), WiFi and the display's IP address, firmware versions.
+- The display's own setting (standard): running time on the top row, on or off.
 - Settings: `TIMINGMODE`; standard: `MODE`, `STARTIN`, `MINTIME`, `NORMTIME`, `EXPECTEDMAXAGE`; paraslalom: `STARTIN`, `PARALANEA`, `PARALANEB`, `PARADNFMS`, `PARACOOLDOWN`; speed: `SPEEDGATE1`, `SPEEDGATE2`, `SPEEDDIST`, `SPEEDTIMEOUT`, `SPEEDCOOLDOWN`. Times are shown and stepped in seconds, `SPEEDDIST` in meters.
 - Inputs (`STARTIN`, lanes, gates) are shown by the socket they are wired to on the box and only those are offered: GPIO7/6/5 = ALGE 1/2/3, GPIO3/2 = Omron 1/2 (`STARTIN` also LoRa). The web page offers every input.

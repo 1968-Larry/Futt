@@ -46,6 +46,7 @@ void linkSendAction(const char* name, int value);
 
 void linkRequestVersion();
 void linkRequestPeers();
+void linkRequestCourse();  // racers on course and the running time
 
 const String& linkMasterVersion();
 int linkPeerCount();

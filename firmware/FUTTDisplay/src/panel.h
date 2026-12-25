@@ -20,6 +20,9 @@ void panelBootMessage(const String& line1, const String& line2);
 
 void panelAddLine(const String& text);
 
+// Running time on the top row, above the results; empty = none.
+void panelSetRunning(const String& text);
+
 // Status column: client indicator at the top, racers on course as dots
 // from the bottom (standard timing only).
 void panelSetStatus(ClientState clients, int racersOnCourse, bool showRacers);

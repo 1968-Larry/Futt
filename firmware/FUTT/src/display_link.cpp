@@ -67,6 +67,17 @@ void displayPushQueueCount(int count) {
   sendLine(out);
 }
 
+void displayPushRunning(bool running, uint32_t elapsedMs, const char* tag) {
+  if (!running) {
+    sendLine("RUN,-");
+    return;
+  }
+  while (*tag == ' ') tag++;
+  char out[40];
+  snprintf(out, sizeof(out), "RUN,%lu%s%s", (unsigned long)elapsedMs, *tag ? "," : "", tag);
+  sendLine(out);
+}
+
 void displayPushPeerStatus(const uint8_t* mac, bool online, uint16_t batteryMv) {
   char text[13];
   macToStr(mac, text);
@@ -373,6 +384,8 @@ static void parseLine(char* line) {
       replyPeers(seq);
     } else if (strcmp(what, "CLOCK") == 0) {
       replyClock(seq);
+    } else if (strcmp(what, "COURSE") == 0) {
+      finishPushCourse();
     } else {
       ackErr(seq, "unknown GET target");
     }

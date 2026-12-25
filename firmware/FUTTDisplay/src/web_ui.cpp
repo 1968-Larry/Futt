@@ -129,6 +129,10 @@ static void sendDisplaySection() {
        "value='1'" +
        String(gLocal.showFlagged ? " checked" : "") +
        "> <span class='small'>always stored either way</span></td></tr>";
+  h += "<tr><td>Show running time</td><td><input type='checkbox' name='running' value='1'" +
+       String(gLocal.showRunning ? " checked" : "") +
+       "> <span class='small'>top row: the racer closest to the finish (standard "
+       "timing)</span></td></tr>";
   h += "</table><button type='submit'>Save</button></form>";
   gServer.sendContent(h);
 }
@@ -306,6 +310,7 @@ static void handleSaveDisplay() {
   gLocal.rotation = rotation;
   if (baud > 0) gLocal.masterBaud = baud;
   gLocal.showFlagged = flagged;
+  gLocal.showRunning = gServer.arg("running") == "1";
   localSettingsSave();
   logLine("WEB", "Display settings saved");
   redirectHome("saved");
