@@ -13,7 +13,9 @@
 #include <vector>
 
 #include "local_settings.h"
+#include "logbuf.h"
 #include "master_link.h"
+#include "master_settings.h"
 #include "results.h"
 #include "sim.h"
 
@@ -93,6 +95,7 @@ int main(int argc, char** argv) {
   std::vector<std::string> out = sentSince(m);
   EXPECT(sentLineMatching(out, "GET,", ",VERSION"));
   EXPECT(sentLineMatching(out, "GET,", ",SETTINGS"));
+  EXPECT(sentLineMatching(out, "GET,", ",COURSE"));
 
   // The master answers; only the setting that differs is sent back.
   std::string seq;
@@ -176,6 +179,13 @@ int main(int argc, char** argv) {
   }
   EXPECT(topRow() == "Flash");
 
+  // A display that restarted: units already online are known from PEERS,
+  // with no CLI push.
+  EXPECT(linkClientState() == ClientState::None);
+  fromMaster("PEER,8,COUNT=1");
+  fromMaster("PEER,8,MAC=AA0000000001;ROLE=START;ONLINE=1;LASTSEEN=842;FW=1.5.0;CONFIG=OK;BATT=0");
+  EXPECT(linkClientState() == ClientState::All);
+
   // Status pushes from two units.
   fromMaster("CLI,AA0000000001,1");
   fromMaster("CLI,AA0000000002,1");
@@ -188,6 +198,69 @@ int main(int argc, char** argv) {
   EXPECT(linkClientState() == ClientState::Partial);
   fromMaster("QUE,2");
   EXPECT(linkRacersOnCourse() == 2);
+
+  // Running time: off by default, then on the top row above the results.
+  auto shownRow = [](size_t i) {
+    return i < gLastPanel->shown.size() ? gLastPanel->shown[i] : std::string();
+  };
+  fromMaster("RUN,58000,22");
+  runFor(100);
+  EXPECT(topRow() == "Flash");
+  EXPECT(gLastWebServer->request("/save-display", {{"brightness", "80"},
+                                                   {"rotation", "2"},
+                                                   {"baud", "115200"},
+                                                   {"flagged", "1"},
+                                                   {"running", "1"}}));
+  fromMaster("RUN,58000,22");
+  EXPECT(topRow() == "00:58 22");
+  EXPECT(shownRow(1) == "Flash");
+  EXPECT(gLastPanel->shown.size() == 4);
+  runFor(1050);
+  EXPECT(topRow() == "00:59 22");
+  runFor(1000);
+  EXPECT(topRow() == "01:00 22");
+  // The main loop held up for a while (web page, flash): time goes on.
+  fromMaster("RUN,20000,22");
+  for (int i = 0; i < 100; i++) delay(10);
+  EXPECT(topRow() == "00:21 22");
+  EXPECT(gPanelLockDepth == 0);
+  // Finish with another racer behind: the result goes to row two and the
+  // next racer's time takes over. No number without a tag.
+  fromMaster("EVT,01:00.12 22");
+  fromMaster("RUN,30500");
+  EXPECT(topRow() == "00:30");
+  EXPECT(shownRow(1) == "01:00.12 22");
+  // Struck with PRG: shown, never stored. Then the course is empty.
+  size_t storedBefore = resultRows().size();
+  fromMaster("EVT,DNF 23");
+  fromMaster("RUN,-");
+  EXPECT(topRow() == "DNF 23");
+  EXPECT(shownRow(1) == "01:00.12 22");
+  EXPECT(resultRows().size() == storedBefore);
+  // Only in standard timing.
+  fromMaster("RUN,1000");
+  EXPECT(topRow() == "00:01");
+  msStore(msIndex("TIMINGMODE"), "SPEED");
+  runFor(10);
+  EXPECT(topRow() == "DNF 23");
+  msStore(msIndex("TIMINGMODE"), "STANDARD");
+  fromMaster("RUN,-");
+  gLocal.showRunning = false;
+
+  // The web page's log poll gets only what is new.
+  EXPECT(gLastWebServer->request("/log", {{"from", "0"}}));
+  std::string whole = gLastWebServer->response;
+  std::string next = whole.substr(0, whole.find(' '));
+  EXPECT(contains(whole, "FUTT display"));
+  EXPECT(gLastWebServer->request("/log", {{"from", next}}));
+  EXPECT(gLastWebServer->response == next + " " + next + "\n");
+  logLine("SYS", "something new");
+  EXPECT(gLastWebServer->request("/log", {{"from", next}}));
+  EXPECT(contains(gLastWebServer->response, " " + next + "\n["));
+  EXPECT(contains(gLastWebServer->response, "something new\n"));
+  EXPECT(gLastWebServer->response.size() < 80);
+  EXPECT(gLastWebServer->request("/log", {{"from", "999999"}}));  // display restarted
+  EXPECT(contains(gLastWebServer->response, "FUTT display"));
 
   // Peers reply.
   fromMaster("PEER,9,COUNT=1");
@@ -241,7 +314,7 @@ int main(int argc, char** argv) {
   EXPECT(gLastWebServer->request("/save-sheets",
                                  {{"enabled", "1"}, {"url", "https://example"}, {"secret", "s3"}}));
   runFor(40000);
-  EXPECT(gHttpPosts.size() == 8);
+  EXPECT(gHttpPosts.size() == 9);
   if (!gHttpPosts.empty()) {
     EXPECT(contains(gHttpPosts[0], "\"rid\":\"1\""));
     EXPECT(contains(gHttpPosts[0], "\"secret\":\"s3\""));
@@ -250,7 +323,7 @@ int main(int argc, char** argv) {
   gHttpNextCode = 500;
   fromMaster("EVT,39.00 23");
   runFor(10000);
-  size_t failedTries = gHttpPosts.size() - 8;
+  size_t failedTries = gHttpPosts.size() - 9;
   EXPECT(failedTries >= 2 && failedTries <= 4);
   gHttpNextCode = 302;
   runFor(70000);
@@ -317,22 +390,22 @@ int main(int argc, char** argv) {
     return false;
   };
   fromMaster("MENU,OPEN");
-  EXPECT(shownHas("1/11 Clients"));
+  EXPECT(shownHas("1/12 Clients"));
   for (int i = 0; i < 2; i++) fromMaster("BTN,SEL,SHORT");
   fromMaster("INP,2,39");
-  EXPECT(shownHas("3/11 Inputs"));
+  EXPECT(shownHas("3/12 Inputs"));
   EXPECT(shownHas("2 39"));
   fromMaster("BTN,MINUS,SHORT");  // status page: back one item
-  EXPECT(shownHas("2/11 Timing"));
+  EXPECT(shownHas("2/12 Timing"));
   for (int i = 0; i < 4; i++) fromMaster("BTN,SEL,SHORT");
-  EXPECT(shownHas("6/11 Time mode"));
+  EXPECT(shownHas("6/12 Time mode"));
   fromMaster("BTN,PLUS,SHORT");
   EXPECT(shownHas("> PARASLALOM"));
   EXPECT(shownHas("hold SEL: save"));
   fromMaster("BTN,SEL,SHORT");  // not saved: dropped, next item
-  EXPECT(shownHas("7/11 Match mode"));
+  EXPECT(shownHas("7/12 Match mode"));
   fromMaster("BTN,SEL,SHORT");
-  EXPECT(shownHas("8/11 Start in"));
+  EXPECT(shownHas("8/12 Start in"));
   EXPECT(shownHas("> LoRa (START)"));
   fromMaster("BTN,PLUS,SHORT");  // inputs by socket name
   EXPECT(shownHas("> ALGE 1"));
@@ -341,7 +414,7 @@ int main(int argc, char** argv) {
   EXPECT(shownHas("> Omron 2"));
   fromMaster("BTN,SEL,SHORT");
   for (int i = 0; i < 1; i++) fromMaster("BTN,SEL,SHORT");
-  EXPECT(shownHas("10/11 Norm time"));
+  EXPECT(shownHas("10/12 Norm time"));
   EXPECT(shownHas("> 120 s"));
   fromMaster("BTN,PLUS,SHORT");
   EXPECT(shownHas("> 121 s"));
@@ -361,14 +434,30 @@ int main(int argc, char** argv) {
   fromMaster("BTN,SEL,LONG");  // nothing to save: close, and tell the master
   runFor(100);
   EXPECT(sentLineMatching(sentSince(m), "SET,", ",MENU,0"));
-  EXPECT(!shownHas("10/11"));
+  EXPECT(!shownHas("10/12"));
+  // Running time on/off is the display's own setting.
+  fromMaster("MENU,OPEN");
+  fromMaster("BTN,MINUS,SHORT");  // status page: back to the last item
+  EXPECT(shownHas("12/12 Run time"));
+  EXPECT(shownHas("> OFF"));
+  fromMaster("BTN,PLUS,SHORT");
+  EXPECT(shownHas("> ON"));
+  EXPECT(!gLocal.showRunning);
+  fromMaster("BTN,SEL,LONG");
+  EXPECT(shownHas("Saved"));
+  EXPECT(gLocal.showRunning);
+  gLocal.showRunning = false;
+  localSettingsLoad();
+  EXPECT(gLocal.showRunning);
+  fromMaster("BTN,SEL,LONG");
+  runFor(100);
   // Idle: closes by itself after 30 s.
   fromMaster("MENU,OPEN");
-  EXPECT(shownHas("1/11 Clients"));
+  EXPECT(shownHas("1/12 Clients"));
   m = outMark();
   runFor(30100);
   EXPECT(sentLineMatching(sentSince(m), "SET,", ",MENU,0"));
-  EXPECT(!shownHas("1/11 Clients"));
+  EXPECT(!shownHas("1/12 Clients"));
 
   // Restart from the web page, after the reply has gone out.
   EXPECT(gLastWebServer->request("/restart", {}));

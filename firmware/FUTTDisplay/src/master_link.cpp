@@ -75,6 +75,11 @@ static PeerRow gPeers[kMaxPeerRows];
 static int gPeerCount = 0;
 static int gRacers = 0;
 
+// Racer closest to the finish (RUN). The panel counts on by itself.
+static bool gRunning = false;
+static uint32_t gRunStartMs = 0;  // start of the run on our own clock
+static String gRunNumber;
+
 struct ClientEntry {
   String mac;
   bool online;
@@ -136,10 +141,30 @@ ClientState linkClientState() {
   return online == gClientCount ? ClientState::All : ClientState::Partial;
 }
 
-static void refreshStatus() {
+static bool standardTiming() {
   int mode = msIndex("TIMINGMODE");
-  bool standard = mode < 0 || msValue(mode) == "STANDARD";
-  panelSetStatus(linkClientState(), gRacers, standard);
+  return mode < 0 || msValue(mode) == "STANDARD";
+}
+
+static void refreshStatus() {
+  panelSetStatus(linkClientState(), gRacers, standardTiming());
+}
+
+static void refreshRunning() {
+  bool on = gRunning && gLocal.showRunning && standardTiming();
+  panelSetRunning(on, gRunStartMs, gRunNumber);
+}
+
+// "<ms>[,<number>]" or "-"
+static void handleRunning(const String& rest) {
+  uint32_t now = millis();
+  gRunning = rest.length() > 0 && isDigit(rest.charAt(0));
+  if (gRunning) {
+    int comma = rest.indexOf(',');
+    gRunStartMs = now - (uint32_t)(comma < 0 ? rest : rest.substring(0, comma)).toInt();
+    gRunNumber = comma < 0 ? String("") : rest.substring(comma + 1);
+  }
+  refreshRunning();
 }
 
 // ---------- Commands ----------
@@ -171,6 +196,10 @@ void linkRequestVersion() {
 
 void linkRequestPeers() {
   sendCommand("GET", "PEERS", "PEERS");
+}
+
+void linkRequestCourse() {
+  sendCommand("GET", "COURSE", "COURSE");
 }
 
 static void scheduleClock(uint32_t nowMs, uint32_t delayMs) {
@@ -297,6 +326,31 @@ static void handleConfigLine(uint32_t seq, const String& rest) {
   linkSendSetting(idx);
 }
 
+// A unit's status, from CLI (sent when it changes) or PEER (asked for at
+// start-up and every 30 s). Without PEER a display that restarts would not
+// know about units that were already online.
+static void noteClient(const String& mac, bool online, int batteryMv) {
+  int i = 0;
+  while (i < gClientCount && gClients[i].mac != mac) i++;
+  bool isNew = i == gClientCount;
+  if (isNew) {
+    if (gClientCount >= kMaxClients) return;
+    gClients[gClientCount].mac = mac;
+    gClients[gClientCount].batteryMv = 0;
+    gClientCount++;
+  }
+  bool changed = isNew || gClients[i].online != online;
+  bool wasLow = gClients[i].batteryMv > 0 && gClients[i].batteryMv < dcfg::kBatteryLowMv;
+  bool isLow = batteryMv > 0 && batteryMv < dcfg::kBatteryLowMv;
+  gClients[i].online = online;
+  gClients[i].batteryMv = batteryMv;
+  if (!changed && isLow == wasLow) return;
+  logLine("SYS", "Unit " + mac + (online ? " online" : " offline") +
+                     (batteryMv > 0 ? ", battery " + String(batteryMv) + " mV" : String("")) +
+                     (isLow && !wasLow ? " - LOW" : ""));
+  refreshStatus();
+}
+
 static void handlePeerLine(const String& rest) {
   if (rest.startsWith("COUNT=")) {
     gPeerCount = 0;
@@ -311,6 +365,7 @@ static void handlePeerLine(const String& rest) {
   p.firmware = kvField(rest, "FW");
   p.config = kvField(rest, "CONFIG");
   p.batteryMv = kvField(rest, "BATT").toInt();
+  if (p.mac.length() > 0) noteClient(p.mac, p.online, p.batteryMv);
 }
 
 static void handleClientPush(const String& rest) {
@@ -322,22 +377,7 @@ static void handleClientPush(const String& rest) {
   int comma2 = fields.indexOf(',');
   bool online = (comma2 < 0 ? fields : fields.substring(0, comma2)) == "1";
   int batteryMv = comma2 < 0 ? 0 : fields.substring(comma2 + 1).toInt();
-  int i = 0;
-  while (i < gClientCount && gClients[i].mac != mac) i++;
-  if (i == gClientCount) {
-    if (gClientCount >= kMaxClients) return;
-    gClients[gClientCount].mac = mac;
-    gClients[gClientCount].batteryMv = 0;
-    gClientCount++;
-  }
-  bool wasLow = gClients[i].batteryMv > 0 && gClients[i].batteryMv < dcfg::kBatteryLowMv;
-  bool isLow = batteryMv > 0 && batteryMv < dcfg::kBatteryLowMv;
-  gClients[i].online = online;
-  gClients[i].batteryMv = batteryMv;
-  logLine("SYS", "Unit " + mac + (online ? " online" : " offline") +
-                     (batteryMv > 0 ? ", battery " + String(batteryMv) + " mV" : String("")) +
-                     (isLow && !wasLow ? " - LOW" : ""));
-  refreshStatus();
+  noteClient(mac, online, batteryMv);
 }
 
 static void handleAck(uint32_t seq, const String& rest) {
@@ -368,6 +408,7 @@ void linkHandleLine(const String& raw) {
     logLine("SYS", "Master started");
     gClientCount = 0;
     gRacers = 0;
+    gRunning = false;
     refreshStatus();
     linkRequestVersion();
     linkSyncSettings();
@@ -382,6 +423,10 @@ void linkHandleLine(const String& raw) {
   if (line.startsWith("QUE,")) {
     gRacers = (int)line.substring(4).toInt();
     refreshStatus();
+    return;
+  }
+  if (line.startsWith("RUN,")) {
+    handleRunning(line.substring(4));
     return;
   }
   if (line.startsWith("CLI,")) {
@@ -457,6 +502,8 @@ void linkTick(uint32_t nowMs) {
       if (gRx.length() > kMaxLine) gRx = "";
     }
   }
+
+  refreshRunning();
 
   if (gQueueCount > 0 && (uint32_t)(nowMs - gLastSendMs) >= kSendGapMs) {
     const String& line = gQueue[gQueueHead];

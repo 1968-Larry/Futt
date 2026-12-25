@@ -1,6 +1,7 @@
 #include "menu.h"
 
 #include "../display_config.h"
+#include "local_settings.h"
 #include "logbuf.h"
 #include "master_link.h"
 #include "master_settings.h"
@@ -11,7 +12,7 @@ static const uint32_t kIdleCloseMs = 30000;
 static const uint32_t kMessageMs = 3000;
 static const int kFastAfterRepeats = 10;  // held this many repeats: 10x steps
 
-enum class ItemType : uint8_t { Clients, Course, Inputs, Wifi, Firmware, Setting };
+enum class ItemType : uint8_t { Clients, Course, Inputs, Wifi, Firmware, Setting, RunTime };
 
 // Which timing modes an item is shown in.
 static const uint8_t kStd = 1;
@@ -42,6 +43,7 @@ static const MenuItem kItems[] = {
     {ItemType::Setting, "Min time", "MINTIME", kStd, 1000, 0, 1000, "s"},
     {ItemType::Setting, "Norm time", "NORMTIME", kStd, 1000, 0, 1000, "s"},
     {ItemType::Setting, "Max course", "EXPECTEDMAXAGE", kStd, 1000, 0, 10000, "s"},
+    {ItemType::RunTime, "Run time", nullptr, kStd, 0, 0, 0, ""},  // the display's own
     {ItemType::Setting, "Lane A", "PARALANEA", kPara, 0, 0, 0, ""},
     {ItemType::Setting, "Lane B", "PARALANEB", kPara, 0, 0, 0, ""},
     {ItemType::Setting, "Max gap", "PARADNFMS", kPara, 1000, 1, 100, "s"},
@@ -109,6 +111,9 @@ static void step(int direction) {
 }
 
 static String settingValue(const MenuItem& it) {
+  if (it.type == ItemType::RunTime) {
+    return gPending.length() > 0 ? gPending : String(gLocal.showRunning ? "ON" : "OFF");
+  }
   int idx = msIndex(it.setting);
   if (idx < 0) return "";
   return gPending.length() > 0 ? gPending : msValue(idx);
@@ -141,6 +146,7 @@ static String inputName(const String& raw) {
 }
 
 static String formatValue(const MenuItem& it, const String& raw) {
+  if (it.type == ItemType::RunTime) return raw;
   if (isInputSetting(it)) return inputName(raw);
   if (it.divisor == 0) return raw;
   double v = (double)raw.toInt() / (double)it.divisor;
@@ -149,6 +155,12 @@ static String formatValue(const MenuItem& it, const String& raw) {
 
 static void change(int direction) {
   const MenuItem& it = kItems[gItem];
+  if (it.type == ItemType::RunTime) {
+    // Two choices: either there is a change waiting or there is not.
+    gPending = gPending.length() > 0 ? "" : (gLocal.showRunning ? "OFF" : "ON");
+    gMessage = "";
+    return;
+  }
   int idx = msIndex(it.setting);
   if (idx < 0) return;
   String current = settingValue(it);
@@ -185,6 +197,16 @@ static void change(int direction) {
 
 static void save(uint32_t nowMs) {
   const MenuItem& it = kItems[gItem];
+  if (it.type == ItemType::RunTime) {
+    gLocal.showRunning = gPending == "ON";
+    localSettingsSave();
+    logLine("MENU", "Running time " + gPending);
+    gPending = "";
+    gMessage = "Saved";
+    gMessageBad = false;
+    gMessageUntilMs = nowMs + kMessageMs;
+    return;
+  }
   int idx = msIndex(it.setting);
   if (idx < 0) return;
   String value = msNormalize(idx, gPending);
@@ -274,7 +296,8 @@ static void render(uint32_t nowMs) {
       lines[2] = "Display " DISPLAY_FW_VERSION;
       lines[4] = "SEL next  -/+ go";
       break;
-    case ItemType::Setting: {
+    case ItemType::Setting:
+    case ItemType::RunTime: {
       bool pending = gPending.length() > 0;
       lines[1] = String("> ") + formatValue(it, settingValue(it));
       colors[1] = pending ? MenuColor::Pending : MenuColor::Value;
@@ -313,7 +336,8 @@ void menuOnButton(const String& role, const String& action) {
   if (!gOpen) return;
   uint32_t now = millis();
   gLastActivityMs = now;
-  bool isSetting = kItems[gItem].type == ItemType::Setting;
+  bool isSetting =
+      kItems[gItem].type == ItemType::Setting || kItems[gItem].type == ItemType::RunTime;
   if (role == "SEL") {
     if (action == "SHORT") {
       step(1);

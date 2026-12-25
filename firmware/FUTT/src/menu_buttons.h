@@ -31,4 +31,6 @@ void menuButtonsOnPress(uint8_t pin, uint32_t pressLocalMs);
 void menuButtonsTick(uint32_t nowMs);
 
 bool menuIsOpen();
+// True just after the menu closed: a press now was probably meant for it.
+bool menuJustClosed(uint32_t nowMs);
 void menuCloseFromDisplay();

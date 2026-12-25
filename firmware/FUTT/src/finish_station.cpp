@@ -48,9 +48,41 @@ static void tagText(const ExpectedRacer& r, char* out, size_t outLen) {
   }
 }
 
+void finishPushCourse() {
+  displayPushQueueCount(gQueue.count());
+  if (gQueue.count() == 0) {
+    displayPushRunning(false, 0, "");
+    return;
+  }
+  const ExpectedRacer& first = gQueue.at(0);
+  int32_t elapsed = (int32_t)(timeNow() - first.startSyncedMs);
+  char tag[16];
+  formatRacerTag(first.major, first.minor, first.startUncertain, tag, sizeof(tag));
+  displayPushRunning(true, elapsed > 0 ? (uint32_t)elapsed : 0, tag);
+}
+
 static void removeFromQueue(int index) {
   gQueue.removeAt(index);
-  displayPushQueueCount(gQueue.count());
+  finishPushCourse();
+}
+
+void finishStrikeFirst() {
+  if (gQueue.count() == 0) {
+    logMsg(LogCat::Queue, "PRG button: nobody on course to strike");
+    return;
+  }
+  const ExpectedRacer& first = gQueue.at(0);
+  char tag[24];
+  tagText(first, tag, sizeof(tag));
+  logMsg(LogCat::Queue, "%s struck with the PRG button (did not finish) - now %d on course", tag,
+         gQueue.count() - 1);
+  char racerTag[16];
+  formatRacerTag(first.major, first.minor, first.startUncertain, racerTag, sizeof(racerTag));
+  char line[24];
+  snprintf(line, sizeof(line), "DNF%s", racerTag);
+  displaySendEvent(line);
+  oledSetLastEvent(line);
+  removeFromQueue(0);
 }
 
 // ---------- START and SPLIT reports ----------
@@ -93,7 +125,7 @@ void finishOnStartCrossing(const CrossingBody& body) {
   tagText(r, tag, sizeof(tag));
   logMsg(LogCat::Queue, "%s left start%s - added to queue (now %d on course)", tag,
          r.startUncertain ? " (START unsure)" : "", gQueue.count());
-  displayPushQueueCount(gQueue.count());
+  finishPushCourse();
 }
 
 void finishOnSplitCrossing(const CrossingBody& body) {

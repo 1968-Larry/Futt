@@ -3,6 +3,7 @@
 static const int kLogLines = 500;
 static String gLines[kLogLines];
 static int gHead = 0;
+static unsigned long gCount = 0;  // lines since boot
 
 String uptimeText() {
   unsigned long s = millis() / 1000;
@@ -16,6 +17,7 @@ void logLine(const char* tag, const String& msg) {
   Serial.println(line);
   gLines[gHead] = line;
   gHead = (gHead + 1) % kLogLines;
+  gCount++;
 }
 
 String logText() {
@@ -25,6 +27,19 @@ String logText() {
     const String& line = gLines[(gHead + i) % kLogLines];
     if (line.length() == 0) continue;
     out += line;
+    out += "\n";
+  }
+  return out;
+}
+
+String logTextFrom(unsigned long from) {
+  unsigned long oldest = gCount > (unsigned long)kLogLines ? gCount - kLogLines : 0;
+  if (from < oldest || from > gCount) from = oldest;
+  String out;
+  out.reserve(32 + (gCount - from) * 60);
+  out += String(gCount) + " " + String(from) + "\n";
+  for (unsigned long n = from; n < gCount; n++) {
+    out += gLines[n % kLogLines];
     out += "\n";
   }
   return out;

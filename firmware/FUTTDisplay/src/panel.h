@@ -20,6 +20,13 @@ void panelBootMessage(const String& line1, const String& line2);
 
 void panelAddLine(const String& text);
 
+// Running time on the top row, above the results. startMs: when the run
+// started, in millis(); number: the racer's, may be empty. The panel counts
+// on by itself in a task of its own, so the time never stands still while
+// the main loop is busy (serving the web page, writing to flash). All
+// functions here may therefore only touch the panel under its lock.
+void panelSetRunning(bool running, uint32_t startMs, const String& number);
+
 // Status column: client indicator at the top, racers on course as dots
 // from the bottom (standard timing only).
 void panelSetStatus(ClientState clients, int racersOnCourse, bool showRacers);

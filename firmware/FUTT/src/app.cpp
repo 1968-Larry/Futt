@@ -247,8 +247,9 @@ static void onTrigger(const TriggerEvent& ev) {
     return;
   }
   if (ev.isButton) {
-    // Menu closed: MINUS is a manual start, PLUS a manual finish (standard
-    // timing). In paraslalom PRG and MINUS start a heat.
+    // Menu closed, standard timing: MINUS is a manual start, PLUS a manual
+    // finish, and PRG strikes the racer closest to the finish (DNF). In
+    // paraslalom PRG and MINUS start a heat.
     MenuButton button = menuButtonRole(ev.pin);
     if (cfg.timingMode == TimingMode::Paraslalom && button != MenuButton::Plus) {
       specialOnStart(syncedMs, ev.pin == hwcfg::kButtonPin ? "master PRG button" : "master button");
@@ -259,6 +260,12 @@ static void onTrigger(const TriggerEvent& ev) {
       logMsg(LogCat::Crossing, "Manual finish (PLUS button, GPIO%u)", ev.pin);
       oledSetLastEvent("Finish button");
       finishOnTrigger(syncedMs, ev.pin);
+    } else if (cfg.timingMode == TimingMode::Standard && ev.pin == hwcfg::kButtonPin) {
+      if (menuJustClosed(millis())) {
+        logMsg(LogCat::Queue, "PRG button ignored - the menu closed just now");
+      } else {
+        finishStrikeFirst();
+      }
     } else {
       logMsg(LogCat::System, "Button GPIO%u on the master at %lu ms (not used in %s mode)", ev.pin,
              (unsigned long)syncedMs, timingModeName(cfg.timingMode));

@@ -15,6 +15,7 @@ static const uint32_t kRepeatMs = 150;    // then REPEAT this often
 static const uint32_t kReleaseMs = 30;    // released = high this long
 static const uint32_t kIdleCloseMs = 60000;
 static const uint32_t kInputsPollMs = 200;
+static const uint32_t kJustClosedMs = 1500;
 
 typedef MenuButton BtnRole;
 
@@ -35,6 +36,8 @@ static int gBtnCount = 0;
 
 static ButtonTriggerFn gTrigger = nullptr;
 static bool gOpen = false;
+static bool gEverClosed = false;
+static uint32_t gClosedMs = 0;
 static uint32_t gLastActivityMs = 0;
 static uint32_t gNextInputsMs = 0;
 static char gLastInputs[64];
@@ -94,6 +97,8 @@ static void open(uint32_t nowMs) {
 static void close(bool tellDisplay, const char* why) {
   if (!gOpen) return;
   gOpen = false;
+  gEverClosed = true;
+  gClosedMs = millis();
   if (tellDisplay) displaySendMenu(false);
   logMsg(LogCat::Display, "Menu closed (%s)", why);
 }
@@ -200,6 +205,10 @@ void menuButtonsTick(uint32_t nowMs) {
     return;
   }
   sendInputs(nowMs);
+}
+
+bool menuJustClosed(uint32_t nowMs) {
+  return gEverClosed && nowMs - gClosedMs < kJustClosedMs;
 }
 
 bool menuIsOpen() {

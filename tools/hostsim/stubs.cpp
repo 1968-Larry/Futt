@@ -104,8 +104,16 @@ static void (*gTaskFn)(void*) = nullptr;
 static void* gTaskArg = nullptr;
 static uint32_t gTaskDueMs = 0;
 static bool gInTask = false;
+static void (*gPanelTask)(void*) = nullptr;
+int gPanelLockDepth = 0;
 void delay(uint32_t ms) {
   sim::nowMs += ms;
+  if (gPanelTask != nullptr) {
+    try {
+      gPanelTask(nullptr);
+    } catch (const TaskYield&) {
+    }
+  }
   if (gTaskFn == nullptr || (int32_t)(sim::nowMs - gTaskDueMs) < 0) return;
   void (*fn)(void*) = gTaskFn;
   gTaskFn = nullptr;
@@ -115,7 +123,10 @@ void delay(uint32_t ms) {
 }
 BaseType_t xTaskCreatePinnedToCore(void (*fn)(void*), const char* name, uint32_t stack, void* arg,
                                    unsigned priority, TaskHandle_t* handle, BaseType_t core) {
-  (void)name;
+  if (strcmp(name, "panel") == 0) {
+    gPanelTask = fn;
+    return pdPASS;
+  }
   (void)stack;
   (void)priority;
   (void)handle;

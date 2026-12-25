@@ -13,6 +13,24 @@ static VirtualMatrixPanel* gPanel = nullptr;
 static const int kRows = 4;
 static const int kRowHeight = 8;
 static String gRows[kRows];
+static String gRunning;  // the top row's text; empty = nobody on course
+static bool gRunOn = false;
+static uint32_t gRunStartMs = 0;
+static String gRunNumber;
+
+// The running time is drawn by its own task, everything else by the main
+// loop. Recursive: the functions here call each other.
+static SemaphoreHandle_t gMutex = nullptr;
+class PanelLock {
+ public:
+  PanelLock() {
+    if (gMutex != nullptr) xSemaphoreTakeRecursive(gMutex, portMAX_DELAY);
+  }
+  ~PanelLock() {
+    if (gMutex != nullptr) xSemaphoreGiveRecursive(gMutex);
+  }
+};
+static void runningTask(void* arg);
 
 static bool gMenuShown = false;
 static String gMenuText[kMenuLines];
@@ -48,18 +66,29 @@ bool panelInit(int brightness, int rotation) {
   gPanel->setRotation(rotation);
   gPanel->setTextSize(1);
   gPanel->setTextWrap(false);
+
+  gMutex = xSemaphoreCreateRecursiveMutex();
+  // Core 1 like the main loop, but ahead of it. Without the task the time is
+  // still updated from the main loop.
+  if (gMutex == nullptr ||
+      xTaskCreatePinnedToCore(runningTask, "panel", 4096, nullptr, 2, nullptr, 1) != pdPASS) {
+    logLine("SYS", "WARNING: no panel task - the running time may stutter");
+  }
   return true;
 }
 
 void panelSetBrightness(int brightness) {
+  PanelLock lock;
   if (gDma != nullptr) gDma->setBrightness8(brightness);
 }
 
 void panelSetRotation(int rotation) {
+  PanelLock lock;
   if (gPanel != nullptr) gPanel->setRotation(rotation);
 }
 
 void panelBootMessage(const String& line1, const String& line2) {
+  PanelLock lock;
   if (gPanel == nullptr) return;
   gPanel->fillScreen(0);
   gPanel->setFont(&TomThumb);
@@ -140,7 +169,14 @@ static void redraw() {
   gPanel->fillScreen(0);
   static const uint8_t kAge[kRows][3] = {
       {0, 255, 0}, {100, 200, 0}, {200, 100, 0}, {100, 100, 100}};
-  for (int row = 0; row < kRows; row++) {
+  int top = 0;  // first panel row for results
+  if (gRunning.length() > 0) {
+    gPanel->setTextColor(gPanel->color565(255, 255, 255));
+    gPanel->setCursor(0, 0);
+    gPanel->print(gRunning);
+    top = 1;
+  }
+  for (int row = 0; row + top < kRows; row++) {
     if (gRows[row].length() == 0) continue;
     int cls = paraRowClass(gRows[row]);
     uint16_t color;
@@ -152,7 +188,7 @@ static void redraw() {
       color = gPanel->color565(kAge[row][0], kAge[row][1], kAge[row][2]);
     }
     gPanel->setTextColor(color);
-    gPanel->setCursor(0, row * kRowHeight);
+    gPanel->setCursor(0, (row + top) * kRowHeight);
     gPanel->print(gRows[row]);
   }
   drawStatusColumn();
@@ -160,12 +196,49 @@ static void redraw() {
 }
 
 void panelAddLine(const String& text) {
+  PanelLock lock;
   for (int i = kRows - 1; i > 0; i--) gRows[i] = gRows[i - 1];
   gRows[0] = text;
   redraw();
 }
 
+// Whole seconds, always as MM:SS so that it is not mistaken for a racer's
+// number or a result.
+static void updateRunning() {
+  String text;
+  if (gRunOn) {
+    unsigned long seconds = (uint32_t)(millis() - gRunStartMs) / 1000;
+    char buf[24];
+    snprintf(buf, sizeof(buf), "%02lu:%02lu", seconds / 60, seconds % 60);
+    text = buf;
+    if (gRunNumber.length() > 0) text += " " + gRunNumber;
+  }
+  if (text == gRunning) return;
+  gRunning = text;
+  if (!gMenuShown) redraw();
+}
+
+static void runningTask(void* arg) {
+  (void)arg;
+  for (;;) {
+    {
+      PanelLock lock;
+      updateRunning();
+    }
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+}
+
+void panelSetRunning(bool running, uint32_t startMs, const String& number) {
+  PanelLock lock;
+  gRunOn = running;
+  gRunStartMs = startMs;
+  gRunNumber = number;
+  updateRunning();
+}
+
 void panelSetStatus(ClientState clients, int racersOnCourse, bool showRacers) {
+  PanelLock lock;
   if (clients == gClients && racersOnCourse == gRacers && showRacers == gShowRacers) return;
   gClients = clients;
   gRacers = racersOnCourse;
@@ -174,6 +247,7 @@ void panelSetStatus(ClientState clients, int racersOnCourse, bool showRacers) {
 }
 
 void panelShowMenu(const String* lines, const MenuColor* colors, int count) {
+  PanelLock lock;
   if (count > kMenuLines) count = kMenuLines;
   bool same = gMenuShown && count == gMenuCount;
   for (int i = 0; i < count && same; i++) {
@@ -190,6 +264,7 @@ void panelShowMenu(const String* lines, const MenuColor* colors, int count) {
 }
 
 void panelHideMenu() {
+  PanelLock lock;
   if (!gMenuShown) return;
   gMenuShown = false;
   redraw();
